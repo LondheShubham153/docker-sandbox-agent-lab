@@ -22,6 +22,16 @@ Install and sign in to [Docker Sandboxes](https://docs.docker.com/sandboxes-cli/
 
 The local command checks Linux, workspace access, and network rules. The Actions-only credential check uses the private repository and the automatically generated job token. The script removes its own sandbox and leaves the evidence under artifacts/.
 
+## Open the run explorer
+
+Download the **sandbox-evidence** artifact from a successful live job and open its dashboard.html file. Use **Replay checks** to step through the recorded run or select a check to read its evidence. The page works offline and links back to the Actions run that produced it.
+
+To build the same view from a local run:
+
+    python3 scripts/build-dashboard.py artifacts artifacts/dashboard.html
+
+The local dashboard marks the GitHub credential check as **Not recorded** when there is no credential evidence.
+
 ## Run on GitHub Actions
 
 Pushes and pull requests run the unit tests on GitHub's hosted Ubuntu runner. To run the real sandbox check, keep this repository private and connect a repository-scoped runner with label sbx-demo. The runner needs Python 3 and a signed-in sbx on its PATH. A Mac is sufficient. A Linux runner needs a supported Ubuntu release and working KVM.

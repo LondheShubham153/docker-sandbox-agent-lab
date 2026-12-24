@@ -41,6 +41,10 @@ jobs:
         env:
           SANDBOX_GITHUB_TOKEN: ${{ github.token }}
         run: bash scripts/run-sandbox-demo.sh
+      - name: Build the interactive report
+        run: |
+          python3 scripts/build-dashboard.py artifacts artifacts/dashboard.html \
+            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
       - name: Upload evidence from the sandbox
         if: ${{ always() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -51,5 +55,6 @@ jobs:
             artifacts/agent-report.json
             artifacts/network-log.txt
             artifacts/credential-proof.txt
+            artifacts/dashboard.html
           if-no-files-found: ignore
           retention-days: 14
