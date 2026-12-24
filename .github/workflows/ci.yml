@@ -1,0 +1,55 @@
+name: Sandbox agent lab
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    name: Unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Run the agent tests
+        run: python3 -m unittest discover -s tests -v
+      - name: Validate shell scripts
+        run: |
+          for script in scripts/*.sh; do
+            bash -n "$script"
+          done
+
+  sandbox-test:
+    name: Live Docker Sandbox
+    if: github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    needs: unit-tests
+    runs-on: [self-hosted, sbx-demo]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check Docker Sandboxes
+        run: sbx version && sbx daemon status
+      - name: Verify the workspace, network rules, and managed credential
+        env:
+          SANDBOX_GITHUB_TOKEN: ${{ github.token }}
+        run: bash scripts/run-sandbox-demo.sh
+      - name: Upload evidence from the sandbox
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sandbox-evidence
+          path: |
+            artifacts/kernel.txt
+            artifacts/agent-report.json
+            artifacts/network-log.txt
+            artifacts/credential-proof.txt
+          if-no-files-found: ignore
+          retention-days: 14
