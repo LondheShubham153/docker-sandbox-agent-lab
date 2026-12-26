@@ -11,44 +11,36 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to workspace</a>
-<aside class="rail">
+<header class="topbar">
   <a class="brand" href="/" aria-label="TrainWithShubham home">
-    <img src="/tws-logo.png" width="38" height="38" alt="">
+    <img src="/tws-logo.png" width="40" height="40" alt="">
     <span>Train<span class="brand-accent">With</span>Shubham</span>
   </a>
-  <nav aria-label="Workspace sections">
-    <a class="nav-link" href="#goal-panel"><span aria-hidden="true">⌘</span> Goal</a>
-    <a class="nav-link" href="#board-panel"><span aria-hidden="true">▥</span> Live board</a>
-    <a class="nav-link" href="#activity-panel"><span aria-hidden="true">≡</span> Activity</a>
-  </nav>
-  <section class="environment" aria-label="Sandbox environment">
-    <strong><span class="status-dot" aria-hidden="true"></span> Docker Sandbox</strong>
-    <dl>
-      <div><dt>Browser</dt><dd>Offline</dd></div>
-      <div><dt>NVIDIA key</dt><dd>Host proxy</dd></div>
-    </dl>
-  </section>
-</aside>
-<main id="main" tabindex="-1">
-  <header class="topbar">
-    <span>DevOps lab <span class="crumb" aria-hidden="true">/</span> Agent workspace</span>
+  <div class="top-actions">
     <span class="state" id="state" data-state="idle" role="status">Ready</span>
-  </header>
-  <div class="workspace">
-    <section class="intro" aria-labelledby="title">
-      <div class="intro-copy">
-        <div class="eyebrow">Agentic AI × Docker Sandboxes</div>
-        <h1 id="title">Task-board <em>Assistant</em></h1>
-        <p>Give the agent a goal and watch it use a browser to update and verify the board.</p>
-        <p class="model-label"><span class="model-dot" aria-hidden="true"></span><span id="model">NVIDIA Nemotron</span></p>
-      </div>
-      <div class="signal" aria-hidden="true"><div class="signal-orbit"></div><div class="signal-core"><img src="/tws-logo.png" width="62" height="62" alt=""></div></div>
-    </section>
+    <button class="presentation-toggle" id="presentation-toggle" type="button" aria-pressed="false">Presentation view</button>
+  </div>
+</header>
+<main id="main" class="workspace" tabindex="-1">
+  <section class="intro" aria-labelledby="title">
+    <div class="intro-copy">
+      <h1 id="title">Task-board Assistant</h1>
+      <p class="intro-description">Give the agent a goal. Watch it update and verify the board.</p>
+    </div>
+    <details class="runtime">
+      <summary>Docker Sandbox <span class="runtime-divider" aria-hidden="true">·</span> NVIDIA</summary>
+      <dl>
+        <div><dt>Model</dt><dd id="model">NVIDIA Nemotron</dd></div>
+        <div><dt>Browser</dt><dd>Offline Chromium</dd></div>
+        <div><dt>NVIDIA key</dt><dd>Host proxy</dd></div>
+      </dl>
+    </details>
+  </section>
 
     <div class="windows">
       <section class="panel goal-panel" id="goal-panel" aria-labelledby="goal-title">
         <div class="panel-head">
-          <div class="panel-heading"><span class="panel-icon" aria-hidden="true">⌘</span><h2 id="goal-title">Agent goal</h2></div>
+          <div class="panel-heading"><h2 id="goal-title">Agent goal</h2></div>
         </div>
         <form id="goal-form">
           <label class="visually-hidden" for="goal">What should the agent do?</label>
@@ -66,8 +58,8 @@
 
       <section class="panel board-panel" id="board-panel" aria-labelledby="board-title">
         <div class="panel-head">
-          <div class="panel-heading"><span class="panel-icon" aria-hidden="true">▥</span><h2 id="board-title">Live board</h2></div>
-          <button class="expand" type="button" data-expand="board-panel" aria-label="Expand live board" title="Expand live board">⤢</button>
+          <div class="panel-heading"><h2 id="board-title">Live board</h2></div>
+          <button class="expand" type="button" data-expand="board-panel" aria-label="Expand live board" title="Expand live board">Expand</button>
         </div>
         <div class="board" aria-label="Current board">
           <section class="column" aria-labelledby="todo-title">
@@ -83,15 +75,13 @@
 
       <section class="panel activity-panel" id="activity-panel" aria-labelledby="activity-title">
         <div class="panel-head">
-          <div class="panel-heading"><span class="panel-icon" aria-hidden="true">≡</span><h2 id="activity-title">Agent activity</h2></div>
-          <button class="expand" type="button" data-expand="activity-panel" aria-label="Expand agent activity" title="Expand agent activity">⤢</button>
+          <div class="panel-heading"><h2 id="activity-title">Agent activity</h2></div>
+          <button class="expand" type="button" data-expand="activity-panel" aria-label="Expand agent activity" title="Expand agent activity">Expand</button>
         </div>
         <div class="activity-meta"><span id="step-count">0 actions</span><span id="turn-count">Waiting for a run</span></div>
         <div class="activity-scroll" id="activity-scroll" tabindex="0" aria-label="Browser action timeline">
           <div class="empty-trace" id="empty-trace">
-            <span class="trace-emblem" aria-hidden="true">⌁</span>
-            <p>Activity will appear here</p>
-            <span>Run a goal to see the agent’s browser actions.</span>
+            <p>Browser actions appear here during a run.</p>
           </div>
           <ol id="trace" aria-label="Agent actions" aria-live="polite"></ol>
         </div>
@@ -100,7 +90,6 @@
         </section>
       </section>
     </div>
-  </div>
 </main>
 <dialog id="focus-window" aria-label="Expanded workspace panel"></dialog>
 </body>

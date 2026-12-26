@@ -9,6 +9,7 @@ const trace = byId('trace');
 const scroll = byId('activity-scroll');
 const result = byId('result');
 const focusWindow = byId('focus-window');
+const presentation = byId('presentation-toggle');
 const presets = [...form.querySelectorAll('[data-example]')];
 const examples = {
   handoff: goal.defaultValue,
@@ -20,6 +21,18 @@ const toolLabels = {
   set_done: 'Update task',
 };
 let actionCount = 0;
+
+function setPresentation(active) {
+  document.body.classList.toggle('presentation', active);
+  presentation.setAttribute('aria-pressed', String(active));
+}
+
+setPresentation(location.hash === '#present');
+presentation.addEventListener('click', () => {
+  const active = !document.body.classList.contains('presentation');
+  setPresentation(active);
+  history.replaceState(null, '', active ? '#present' : location.pathname + location.search);
+});
 
 function syncPresets() {
   for (const button of presets) {
@@ -51,7 +64,7 @@ for (const openButton of document.querySelectorAll('[data-expand]')) {
     closeButton.className = 'expand';
     closeButton.type = 'button';
     closeButton.setAttribute('aria-label', 'Close expanded panel');
-    closeButton.textContent = '×';
+    closeButton.textContent = 'Close';
     closeButton.addEventListener('click', () => focusWindow.close());
 
     panel.before(anchor);
