@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Task-board Assistant</title>
+<style>
+:root{color-scheme:light;--ink:#193332;--muted:#47615c;--paper:#f1f3e9;--line:#bbcfc2;--green:#175c42;--task:#fffdf5;--done:#dfeee0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.55 "Avenir Next","Segoe UI",sans-serif}
+main{max-width:1080px;margin:auto;padding:30px clamp(18px,5vw,54px) 56px}
+header{border-bottom:1px solid var(--line);padding-bottom:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+header strong,#board-status,.count{font:14px/1.4 ui-monospace,Menlo,monospace}
+h1,h2,p{margin:0}h1{font:600 clamp(43px,8vw,82px)/.98 Georgia,serif;letter-spacing:-.066em}
+.intro{margin:40px 0 22px}.intro p{color:var(--muted);margin-top:12px;max-width:54ch}
+form{display:flex;align-items:end;gap:12px;margin-bottom:24px}
+.field{width:min(100%,430px)}
+label[for]{display:block;font-weight:650;font-size:15px}
+input[type=text]{padding:10px 12px;width:100%;border:1px solid #839f91;border-radius:7px;background:var(--task);color:var(--ink);font:inherit}
+button{padding:10px 16px;border:1px solid var(--green);border-radius:7px;background:var(--green);color:white;font:inherit;font-weight:700;cursor:pointer;white-space:nowrap}
+:focus-visible{outline:3px solid #125b91;outline-offset:3px}
+.columns{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.column{border:1px solid var(--line);border-radius:10px;min-height:220px;padding:16px;background:#f9faf3}
+.column.done{background:#eaf2e8}
+.column-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:0 0 11px;border-bottom:1px solid var(--line)}
+h2{font:600 28px/1.2 Georgia,serif}.count{color:var(--muted)}
+ul{list-style:none;padding:0;margin:12px 0 0}
+li label{display:flex;gap:10px;align-items:flex-start;background:var(--task);border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin:8px 0;cursor:pointer}
+li span{overflow-wrap:anywhere}
+li input{margin-top:5px;accent-color:var(--green);width:16px;height:16px;flex:none}
+.done li label{background:var(--done)}
+.empty{color:var(--muted);margin-top:12px;font-size:15px}
+#board-status{margin-top:14px;color:var(--muted);min-height:1.4em}
+@media(max-width:560px){.columns{grid-template-columns:1fr}.column{min-height:135px}form{gap:7px}button{padding:10px}}
+</style>
+</head>
+<body>
+<main>
+  <header><strong>FIELDWORK / TEAM TASKS</strong><span id="view-label">Practice board</span></header>
+  <section class="intro" aria-labelledby="title">
+    <h1 id="title">Task board</h1>
+    <p>Add a task and tick its checkbox to move it to Done.</p>
+  </section>
+  <form id="task-form">
+    <div class="field"><label for="task-title">Task title</label><input id="task-title" type="text" maxlength="90" required></div>
+    <button type="submit">Add task</button>
+  </form>
+  <div class="columns">
+    <section class="column" aria-labelledby="todo-heading">
+      <div class="column-head"><h2 id="todo-heading">To do</h2><span class="count" id="todo-count"></span></div>
+      <ul id="todo-list" aria-label="To do tasks"></ul><p class="empty" id="todo-empty">No open tasks.</p>
+    </section>
+    <section class="column done" aria-labelledby="done-heading">
+      <div class="column-head"><h2 id="done-heading">Done</h2><span class="count" id="done-count"></span></div>
+      <ul id="done-list" aria-label="Done tasks"></ul><p class="empty" id="done-empty">No completed tasks yet.</p>
+    </section>
+  </div>
+  <p id="board-status" role="status"></p>
+</main>
+<script id="initial-tasks" type="application/json">[]</script>
+<script>
+const tasks = JSON.parse(document.querySelector('#initial-tasks').textContent);
+const form = document.querySelector('#task-form');
+const input = document.querySelector('#task-title');
+const status = document.querySelector('#board-status');
+
+if (tasks.length) document.querySelector('#view-label').textContent = 'Agent run snapshot';
+
+function renderColumn(column, items) {
+  const list = document.querySelector('#' + column + '-list');
+  list.replaceChildren();
+  for (const task of items) {
+    const row = document.createElement('li');
+    const label = document.createElement('label');
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.checked = task.done;
+    const title = document.createElement('span');
+    title.textContent = task.title;
+    checkbox.addEventListener('change', () => {
+      task.done = checkbox.checked;
+      render();
+      const movedTo = task.done ? '#done-list' : '#todo-list';
+      const destination = [...document.querySelectorAll(movedTo + ' label')]
+        .find((item) => item.querySelector('span').textContent === task.title);
+      destination.querySelector('input').focus();
+      status.textContent = task.title + (task.done ? ' moved to Done.' : ' moved to To do.');
+    });
+    label.append(checkbox, title);
+    row.append(label);
+    list.append(row);
+  }
+  document.querySelector('#' + column + '-count').textContent = items.length;
+  document.querySelector('#' + column + '-empty').hidden = items.length > 0;
+}
+
+function render() {
+  renderColumn('todo', tasks.filter((task) => !task.done));
+  renderColumn('done', tasks.filter((task) => task.done));
+}
+
+form.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const title = input.value.trim();
+  if (!title) { status.textContent = 'Enter a task title.'; return; }
+  if (tasks.some((task) => task.title === title)) {
+    status.textContent = 'That task is already on the board.';
+    return;
+  }
+  tasks.push({title, done: false});
+  form.reset();
+  input.focus();
+  render();
+  status.textContent = 'Added ' + title + '.';
+});
+
+render();
+</script>
+</body>
+</html>

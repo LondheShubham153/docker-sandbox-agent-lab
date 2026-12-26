@@ -1,0 +1,7 @@
+{
+  "tasks": [
+    {"title": "Review staging logs", "done": false},
+    {"title": "Run the smoke check", "done": true},
+    {"title": "Draft the handoff", "done": false}
+  ]
+}

@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+set -euo pipefail
+unset SSH_AUTH_SOCK
+
+root=$(cd "$(dirname "$0")/.." && pwd -P)
+artifact_dir="$root/artifacts"
+if [[ -n "${ARTIFACT_DIR:-}" ]]; then artifact_dir="$ARTIFACT_DIR"; fi
+command -v sbx >/dev/null || { echo "Install sbx and sign in first." >&2; exit 1; }
+
+scratch=$(mktemp -d)
+scratch=$(cd "$scratch" && pwd -P)
+workspace="$scratch/workspace"
+sandbox_name="taskboard-$(date +%s)-$$"
+attempted=false
+
+cleanup() {
+  result=$?
+  trap - EXIT INT TERM
+  if [[ "$attempted" == true ]] && sbx inspect "$sandbox_name" >/dev/null 2>&1; then
+    if ! sbx rm --force "$sandbox_name"; then
+      printf 'Could not remove %s. The temporary workspace remains at %s.\n' "$sandbox_name" "$scratch" >&2
+      exit 1
+    fi
+  fi
+  rm -rf -- "$scratch"
+  exit "$result"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+mkdir -p "$workspace/board" "$scratch/host-only" "$scratch/evidence"
+cp "$root/agent.py" "$root/requirements.txt" "$workspace/"
+cp "$root/board/"{index.html,task-plan.json} "$workspace/board/"
+host_fixture="$scratch/host-only/fake-key.txt"
+(umask 077; printf '%s\n' 'DUMMY-KEY-FOR-THE-TRAINING-LAB' > "$host_fixture")
+test -s "$host_fixture"
+
+attempted=true
+sbx --no-input run --detach --name "$sandbox_name" --cpus 2 --memory 2g \
+  --skills off --static-mcp none --deny-network example.org \
+  --kit sbx/playwright:1.66.0-0 \
+  sbx/shell@sha256:8c717c549fb6290283d8544d972d7ebe0b846293a44a9beb33028703a9bc8f0e \
+  "$workspace"
+
+sbx exec "$sandbox_name" uname -s | tee "$scratch/evidence/kernel.txt"
+grep -qx Linux "$scratch/evidence/kernel.txt"
+sbx exec "$sandbox_name" test -r board/task-plan.json
+sbx exec "$sandbox_name" test ! -e "$host_fixture"
+printf '%s\n' 'Shared task plan: readable' 'Host-only dummy key: outside the workspace' \
+  | tee "$scratch/evidence/workspace-check.txt"
+
+# Only Python dependency installation reaches these registries.
+for host in pypi.org files.pythonhosted.org; do
+  sbx policy allow network --sandbox "$sandbox_name" "$host"
+done
+sbx exec "$sandbox_name" bash -lc '
+  set -e
+  uv venv --python python3 /tmp/taskboard-venv
+  uv pip install --python /tmp/taskboard-venv/bin/python --index-url https://pypi.org/simple \
+    --require-hashes --only-binary :all: -r requirements.txt
+'
+
+for host in pypi.org files.pythonhosted.org; do
+  sbx policy rm network --sandbox "$sandbox_name" --resource "$host"
+  sbx policy deny network --sandbox "$sandbox_name" "$host"
+done
+
+# Python follows the kit's PLAYWRIGHT_BROWSERS_PATH from its login profile.
+# Playwright puts Chromium in an offline context before the task starts.
+sbx exec "$sandbox_name" bash -lc 'exec /tmp/taskboard-venv/bin/python agent.py'
+if sbx exec "$sandbox_name" curl -fsS --max-time 12 -o /dev/null https://example.org; then
+  echo "The denied destination unexpectedly responded." >&2
+  exit 1
+fi
+sbx policy log --type network "$sandbox_name" | tee "$scratch/evidence/network-log.txt"
+grep -Eqi 'example[.]org:443.*(deny|denied|block)' "$scratch/evidence/network-log.txt"
+printf '%s\n' 'PASS: Docker recorded the sandbox-scoped network denial.'
+
+mkdir -p "$artifact_dir"
+for file in task-board.html board.png board-evidence.json; do
+  test -s "$workspace/artifacts/$file"
+  cp "$workspace/artifacts/$file" "$artifact_dir/$file"
+done
+cp "$scratch/evidence/"{kernel.txt,workspace-check.txt,network-log.txt} "$artifact_dir/"
+printf 'Evidence saved to %s\n' "$artifact_dir"
