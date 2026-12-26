@@ -6,7 +6,7 @@ Give a browser agent a release goal and watch it update a task board, verify bot
 
 ## Run the demo
 
-1. Install `sbx` and run `sbx login`. Follow Docker's setup instructions for your OS. [Docker Sandboxes installation](https://docs.docker.com/sandboxes-cli/install/)
+1. Install `sbx` for your OS and run `sbx login`. On a fresh installation, run `sbx policy init balanced` before using the launcher. [Docker Sandboxes installation](https://docs.docker.com/sandboxes-cli/install/) · [Network presets](https://docs.docker.com/ai-governance/local/network-rules/)
 2. Set `NVIDIA_API_KEY` in a local `.env` in this repo or its parent folder, or export it in your shell. The launcher also accepts a path in `NVIDIA_ENV_FILE`.
 3. Start the app and open [Presentation view](http://127.0.0.1:8090/#present).
 
@@ -67,4 +67,4 @@ Download **task-board-evidence** from the completed run. Open `task-board.html` 
 
 To refresh the screenshots, run `--agentic-check` and copy `artifacts/board.png` to `docs/dashboard.png` and `artifacts/beyond-containers.png` to `docs/beyond-containers.png`.
 
-If port 8090 is busy, set `TASKBOARD_PORT=8091` and open the printed URL. If the model returns 401 or 403, check your NVIDIA key and model access. If GitHub reports missing KVM, the assigned runner could not start the sandbox VM. Use the saved artifact for the talk and rerun the workflow later.
+If port 8090 is busy, set `TASKBOARD_PORT=8091` when starting the app and open the printed URL. If the model returns 401 or 403, check your NVIDIA key and model access. If GitHub reports missing KVM, the assigned runner could not start the sandbox VM. Use the saved artifact for the talk and rerun the workflow later.
