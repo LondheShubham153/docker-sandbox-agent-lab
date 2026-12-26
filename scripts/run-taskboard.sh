@@ -55,7 +55,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 mkdir -p "$workspace/board" "$scratch/host-only" "$scratch/evidence"
-cp "$root/"{agent.py,agentic.py,app.py,app.html,requirements.txt} "$workspace/"
+cp "$root/"{agent.py,agentic.py,app.py,app.html,app.css,app.js,tws-logo.png,requirements.txt} "$workspace/"
 cp "$root/board/"{index.html,task-plan.json} "$workspace/board/"
 host_fixture="$scratch/host-only/fake-key.txt"
 (umask 077; printf '%s\n' 'DUMMY-KEY-FOR-THE-TRAINING-LAB' > "$host_fixture")

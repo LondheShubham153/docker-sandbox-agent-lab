@@ -8,7 +8,13 @@ from threading import Lock
 
 from agentic import MODEL, run_browser
 
-PAGE = Path(__file__).with_name("app.html")
+APP_DIR = Path(__file__).resolve().parent
+ASSETS = {
+    "/": ("app.html", "text/html; charset=utf-8"),
+    "/app.css": ("app.css", "text/css; charset=utf-8"),
+    "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/tws-logo.png": ("tws-logo.png", "image/png"),
+}
 
 
 def make_handler(model, origin):
@@ -21,8 +27,9 @@ def make_handler(model, origin):
         def do_GET(self):
             if self.path == "/healthz":
                 content, media = b"ok", "text/plain"
-            elif self.path == "/":
-                content, media = PAGE.read_bytes(), "text/html; charset=utf-8"
+            elif self.path in ASSETS:
+                filename, media = ASSETS[self.path]
+                content = (APP_DIR / filename).read_bytes()
             else:
                 self.send_error(404)
                 return

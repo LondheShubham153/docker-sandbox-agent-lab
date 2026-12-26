@@ -16,7 +16,7 @@ Give an AI agent a goal in plain English and watch it work a browser board. An N
 
 The default model is `nvidia/nemotron-3.5-super-vl-120b-a12b`. Set `NVIDIA_MODEL` if you want another NVIDIA-hosted model that supports tool calls. Prompts and tool results are sent to NVIDIA for inference. [NVIDIA API reference](https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b/apireference)
 
-Try the default goal, then replace it with **Add “Check release logs” and leave it in To do**. Every run starts with a fresh board. Follow the same four steps in the on-screen trace.
+Try the default goal, then replace it with **Add “Check release logs” and leave it in To do**. Every run starts with a fresh board. Follow the same four steps in the on-screen trace. Expand **Live board** or **Agent activity** for a presentation view, and press Escape to return.
 
 | Step | What students can see |
 | --- | --- |
