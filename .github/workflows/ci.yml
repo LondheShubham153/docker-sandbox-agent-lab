@@ -19,6 +19,8 @@ jobs:
           persist-credentials: false
       - name: Run the agent tests
         run: python3 -m unittest discover -s tests -v
+      - name: Run the browser-agent export tests
+        run: node --test tests/briefing.test.cjs
       - name: Validate shell scripts
         run: |
           for script in scripts/*.sh; do
@@ -37,10 +39,10 @@ jobs:
           persist-credentials: false
       - name: Check Docker Sandboxes
         run: sbx version && sbx daemon status
-      - name: Verify the workspace, network rules, and managed credential
+      - name: Run the browser agent and verify sandbox controls
         env:
           SANDBOX_GITHUB_TOKEN: ${{ github.token }}
-        run: bash scripts/run-sandbox-demo.sh
+        run: bash scripts/run-sandbox-demo.sh --browser
       - name: Build the interactive report
         run: |
           python3 scripts/build-dashboard.py artifacts artifacts/dashboard.html \
@@ -56,5 +58,6 @@ jobs:
             artifacts/network-log.txt
             artifacts/credential-proof.txt
             artifacts/dashboard.html
+            artifacts/briefing/
           if-no-files-found: ignore
           retention-days: 14

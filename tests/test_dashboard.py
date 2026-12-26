@@ -36,12 +36,15 @@ class DashboardTest(unittest.TestCase):
             "PASS: anonymous HTTP 404, proxy-managed HTTP 200. The guest was given only a placeholder.\n"
         )
 
+        (self.work / "briefing").mkdir()
+        (self.work / "briefing" / "incident-brief.html").write_text("<h1>Incident brief</h1>")
         url = "https://github.com/example/project/actions/runs/100"
         result, output = self.generate("--run-url", url)
         self.assertEqual(result.returncode, 0, result.stderr)
         html = output.read_text()
         data = json.loads(re.search(r'<script id="report-data" type="application/json">(.*?)</script>', html)[1])
         self.assertEqual(data["run_url"], url)
+        self.assertTrue(data["has_briefing"])
         self.assertEqual([item["status"] for item in data["steps"]], ["pass"] * 4)
         self.assertNotIn("should-not-be-exported", html)
 
@@ -53,6 +56,7 @@ class DashboardTest(unittest.TestCase):
             r'<script id="report-data" type="application/json">(.*?)</script>', output.read_text()
         )[1])
         self.assertEqual([item["status"] for item in data["steps"]], ["fail", "missing", "missing", "missing"])
+        self.assertFalse(data["has_briefing"])
 
     def test_invalid_run_link_is_rejected(self):
         (self.work / "kernel.txt").write_text("Linux\n")

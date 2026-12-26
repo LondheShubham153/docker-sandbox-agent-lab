@@ -73,6 +73,7 @@ def build(evidence_dir, run_url):
 
     return {
         "run_url": run_url,
+        "has_briefing": (evidence_dir / "briefing" / "incident-brief.html").is_file(),
         "steps": [
             step(
                 "Sandbox runtime", kernel, kernel_passed,

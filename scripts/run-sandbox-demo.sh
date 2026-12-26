@@ -2,6 +2,12 @@
 # Run the lab on a machine already signed in to Docker Sandboxes.
 set -euo pipefail
 unset SSH_AUTH_SOCK
+browser_mode=false
+case "$#:$*" in
+  0:) ;;
+  1:--browser) browser_mode=true ;;
+  *) printf 'Usage: %s [--browser]\n' "$0" >&2; exit 2 ;;
+esac
 github_job_token="${SANDBOX_GITHUB_TOKEN:-}"
 unset SANDBOX_GITHUB_TOKEN
 
@@ -39,9 +45,17 @@ printf '%s\n' 'Training project' > "$workspace/project.txt"
 (umask 077; python3 -c 'import secrets; print("DEMO-ONLY-" + secrets.token_hex(16))' > "$host_key")
 test -s "$host_key"
 
-sbx --no-input run --detach --name "$sandbox_name" --cpus 2 --memory 2g \
-  --skills off --static-mcp none shell "$workspace"
+if [[ "$browser_mode" == true ]]; then
+  mkdir "$workspace/briefing"
+  cp "$root/briefing/"{browser-agent.cjs,incident.html,report-template.html} "$workspace/briefing/"
+  sbx --no-input run --detach --name "$sandbox_name" --cpus 2 --memory 2g \
+    --skills off --static-mcp none --kit sbx/playwright sbx/shell "$workspace"
+else
+  sbx --no-input run --detach --name "$sandbox_name" --cpus 2 --memory 2g \
+    --skills off --static-mcp none shell "$workspace"
+fi
 created=true
+
 
 sbx exec "$sandbox_name" uname -s | tee "$artifact_dir/kernel.txt"
 grep -qx 'Linux' "$artifact_dir/kernel.txt"
@@ -58,6 +72,15 @@ if report != expected:
     raise SystemExit("The agent report did not prove the expected workspace boundary.")
 print("PASS: shared project readable, host-only dummy key unavailable.")
 PY
+
+if [[ "$browser_mode" == true ]]; then
+  sbx exec "$sandbox_name" node briefing/browser-agent.cjs
+  mkdir -p "$artifact_dir/briefing"
+  for file in incident-brief.html incident-notes.md incident-timeline.mmd incident-source.png; do
+    test -s "$workspace/briefing/out/$file"
+    cp "$workspace/briefing/out/$file" "$artifact_dir/briefing/$file"
+  done
+fi
 
 sbx policy allow network --sandbox "$sandbox_name" example.com
 sbx policy deny network --sandbox "$sandbox_name" example.org

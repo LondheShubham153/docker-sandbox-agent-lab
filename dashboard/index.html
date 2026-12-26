@@ -59,7 +59,7 @@ footer{margin-top:20px;display:flex;flex-wrap:wrap;gap:12px 24px;color:var(--mut
 </head>
 <body>
 <main>
-  <div class="top"><strong>DOCKER SANDBOX / RUN EXPLORER</strong><a id="run-link" hidden>View GitHub Actions run ↗</a><span id="run-source" class="meta">Recorded evidence</span></div>
+  <div class="top"><strong>DOCKER SANDBOX / RUN EXPLORER</strong><a id="briefing-link" href="briefing/incident-brief.html" hidden>Open incident brief</a><a id="run-link" hidden>View GitHub Actions run ↗</a><span id="run-source" class="meta">Recorded evidence</span></div>
   <div class="hero">
     <div><h1>What could the agent access?</h1><p class="subtitle">Explore four checks from a recorded run. Play them in order or jump straight to the filesystem, network, or credential evidence.</p></div>
     <div class="controls"><button id="replay" type="button">Replay checks</button><button id="next" type="button">Next check</button></div>
@@ -88,7 +88,7 @@ const steps = data.steps;
 const elements = Object.fromEntries(
   ['steps', 'progress', 'progress-note', 'detail-title', 'detail-state', 'description',
    'left-title', 'left-value', 'right-title', 'right-value', 'flow-divider', 'evidence-label', 'evidence',
-   'summary', 'replay', 'next', 'run-link', 'run-source'].map((id) => [id, document.getElementById(id)])
+   'summary', 'replay', 'next', 'run-link', 'run-source', 'briefing-link'].map((id) => [id, document.getElementById(id)])
 );
 const labels = { pass: 'Passed', fail: 'Failed', missing: 'Not recorded' };
 const buttons = [];
@@ -166,6 +166,7 @@ if (data.run_url) {
   elements['run-link'].hidden = false;
   elements['run-source'].hidden = true;
 }
+if (data.has_briefing) elements['briefing-link'].hidden = false;
 const passed = steps.filter((step) => step.status === 'pass').length;
 elements.summary.textContent = passed + ' of ' + steps.length + ' recorded checks passed.';
 select(0);
