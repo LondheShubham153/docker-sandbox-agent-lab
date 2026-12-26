@@ -6,12 +6,12 @@ import json
 from pathlib import Path
 from threading import Lock
 
-from agentic import DEFAULT_URL, MODEL, run_browser
+from agentic import MODEL, run_browser
 
 PAGE = Path(__file__).with_name("app.html")
 
 
-def make_handler(endpoint, model, origin):
+def make_handler(model, origin):
     active = Lock()
 
     class TaskBoardHandler(BaseHTTPRequestHandler):
@@ -69,7 +69,7 @@ def make_handler(endpoint, model, origin):
                 self.end_headers()
                 emit({"type": "start", "model": model})
                 try:
-                    run_browser(goal, endpoint, model, emit)
+                    run_browser(goal, model, emit)
                 except RuntimeError as exc:
                     emit({"type": "error", "message": str(exc)})
                 except (BrokenPipeError, ConnectionResetError):
@@ -89,11 +89,10 @@ def main():
     parser.add_argument("--bind", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8090)
     parser.add_argument("--origin")
-    parser.add_argument("--endpoint", default=DEFAULT_URL)
     parser.add_argument("--model", default=MODEL)
     args = parser.parse_args()
     origin = args.origin or f"http://127.0.0.1:{args.port}"
-    with ThreadingHTTPServer((args.bind, args.port), make_handler(args.endpoint, args.model, origin)) as server:
+    with ThreadingHTTPServer((args.bind, args.port), make_handler(args.model, origin)) as server:
         server.serve_forever()
 
 

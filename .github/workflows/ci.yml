@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       agentic:
-        description: Also run the live agent with Docker Model Runner on the runner
+        description: Also verify both demo goals using NVIDIA cloud inference
         type: boolean
         default: false
 
@@ -42,6 +42,7 @@ jobs:
       - name: Run the task-board assistant and verify its boundary
         env:
           MODEL_CHECK: ${{ inputs.agentic }}
+          NVIDIA_API_KEY: ${{ inputs.agentic && secrets.NVIDIA_API_KEY || '' }}
         run: |
           if [[ "$MODEL_CHECK" == true ]]; then
             bash scripts/run-taskboard.sh --agentic-check

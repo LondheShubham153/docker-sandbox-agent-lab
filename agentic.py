@@ -1,14 +1,15 @@
-"""Let a local language model choose from a small set of real browser tools."""
+"""Let an NVIDIA-hosted language model choose from a small set of real browser tools."""
 
 import argparse
 import json
+import os
 from pathlib import Path
 from urllib import error, request
 
 from agent import BOARD, read_columns
 
-MODEL = "ai/qwen3:4b-instruct-2507-q4_K_M"
-DEFAULT_URL = "http://127.0.0.1:12434/engines/v1/chat/completions"
+MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+ENDPOINT = "https://integrate.api.nvidia.com/v1/chat/completions"
 ALTERNATE_GOAL = 'Add "Check release logs" and leave it in To do.'
 GOAL = (
     'Add "Review staging logs", "Run the smoke check", and "Draft the handoff". '
@@ -49,17 +50,24 @@ TOOLS = [
 ]
 
 
-def ask_model(endpoint, model, messages):
+def ask_model(model, messages):
+    token = os.environ.get("TASKBOARD_NVIDIA_TOKEN")
+    if not token:
+        raise RuntimeError("Start with the sandbox launcher to configure NVIDIA authentication.")
     body = json.dumps({
         "model": model, "messages": messages, "tools": TOOLS,
-        "temperature": 0, "max_tokens": 256,
+        "temperature": 0, "max_tokens": 768,
     }).encode()
-    req = request.Request(endpoint, data=body, headers={"Content-Type": "application/json"})
+    req = request.Request(ENDPOINT, data=body, headers={
+        "Authorization": f"Bearer {token}", "Content-Type": "application/json",
+    })
     try:
         with request.urlopen(req, timeout=40) as response:
             return json.load(response)["choices"][0]["message"]
+    except error.HTTPError as exc:
+        raise RuntimeError(f"NVIDIA returned HTTP {exc.code}. Check the API key, model access, or quota.") from exc
     except (error.URLError, KeyError, IndexError, OSError, ValueError) as exc:
-        raise RuntimeError("The local model did not return a valid response. Check Docker Model Runner.") from exc
+        raise RuntimeError("The NVIDIA model request failed. Check sandbox connectivity and try again.") from exc
 
 
 def use_tool(page, name, args):
@@ -148,7 +156,7 @@ def run_loop(goal, ask, call, emit):
     raise RuntimeError("The model reached its step limit. Review the actions it took.")
 
 
-def run_browser(goal, endpoint, model, emit):
+def run_browser(goal, model, emit):
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as playwright:
@@ -160,7 +168,7 @@ def run_browser(goal, endpoint, model, emit):
             page.goto(BOARD.as_uri())
             run_loop(
                 goal,
-                lambda messages: ask_model(endpoint, model, messages),
+                lambda messages: ask_model(model, messages),
                 lambda name, args: use_tool(page, name, args),
                 emit,
             )
@@ -172,7 +180,6 @@ def run_browser(goal, endpoint, model, emit):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--goal", default=GOAL)
-    parser.add_argument("--endpoint", default=DEFAULT_URL)
     parser.add_argument("--model", default=MODEL)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--verify-demo", choices=("handoff", "release"))
@@ -180,7 +187,7 @@ def main():
     events = []
     try:
         goal = ALTERNATE_GOAL if args.verify_demo == "release" else args.goal
-        columns = run_browser(goal, args.endpoint, args.model, events.append)
+        columns = run_browser(goal, args.model, events.append)
         if args.verify_demo:
             expected = {"todo": ["Check release logs"], "done": []}
             if args.verify_demo == "handoff":

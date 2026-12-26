@@ -11,22 +11,36 @@ if [[ ! "$port" =~ ^[1-9][0-9]{0,4}$ ]] || (( port > 65535 )); then
   echo "TASKBOARD_PORT must be a port from 1 to 65535." >&2
   exit 2
 fi
-model_endpoint=http://host.docker.internal:12434/engines/v1/chat/completions
+model="${NVIDIA_MODEL:-nvidia/nemotron-3.5-super-vl-120b-a12b}"
+nvidia_host=integrate.api.nvidia.com
 
 root=$(cd "$(dirname "$0")/.." && pwd -P)
 artifact_dir="$root/artifacts"
 if [[ -n "${ARTIFACT_DIR:-}" ]]; then artifact_dir="$ARTIFACT_DIR"; fi
 command -v sbx >/dev/null || { echo "Install sbx and sign in first." >&2; exit 1; }
+if [[ "$mode" != --check ]]; then
+  set +x
+  nvidia_key=$(python3 "$root/scripts/nvidia-key.py")
+fi
+unset NVIDIA_API_KEY
 
 scratch=$(mktemp -d)
 scratch=$(cd "$scratch" && pwd -P)
 workspace="$scratch/workspace"
 sandbox_name="taskboard-$(date +%s)-$$"
 attempted=false
+secret_set=false
+placeholder="sbx-cs-$sandbox_name"
 
 cleanup() {
   result=$?
   trap - EXIT INT TERM
+  if [[ "$secret_set" == true ]]; then
+    if ! sbx secret rm --sandbox "$sandbox_name" --placeholder "$placeholder" --force; then
+      printf 'Could not remove the NVIDIA credential mapping for %s.\n' "$sandbox_name" >&2
+      result=1
+    fi
+  fi
   if [[ "$attempted" == true ]] && sbx inspect "$sandbox_name" >/dev/null 2>&1; then
     if ! sbx rm --force "$sandbox_name"; then
       printf 'Could not remove %s. The temporary workspace remains at %s.\n' "$sandbox_name" "$scratch" >&2
@@ -78,17 +92,26 @@ for host in pypi.org files.pythonhosted.org; do
 done
 
 if [[ "$mode" != --check ]]; then
-  sbx policy allow network --sandbox "$sandbox_name" localhost:12434
-  sbx exec "$sandbox_name" curl -fsS --max-time 10 -o /dev/null \
-    http://host.docker.internal:12434/engines/v1/models
+  sbx policy allow network --sandbox "$sandbox_name" "$nvidia_host:443"
+  printf '%s' "$nvidia_key" | sbx --no-input secret set-custom --sandbox "$sandbox_name" \
+    --host "$nvidia_host" --header Authorization --placeholder "$placeholder" --value-stdin >/dev/null
+  unset nvidia_key
+  secret_set=true
+  sbx exec "$sandbox_name" test ! -e .env
+  sbx exec "$sandbox_name" sh -c 'test -z "${NVIDIA_API_KEY+x}"'
+  sbx exec "$sandbox_name" curl -fsS --max-time 15 -o /dev/null \
+    -H "Authorization: Bearer $placeholder" "https://$nvidia_host/v1/models"
+  printf '%s\n' 'NVIDIA API authenticated with the sandbox-scoped placeholder.' \
+    | tee "$scratch/evidence/nvidia-credential-check.txt"
 fi
 
 if [[ "$mode" == --app ]]; then
   sbx port publish "$sandbox_name" "127.0.0.1:$port:8090"
   printf 'Open http://127.0.0.1:%s (Ctrl+C to stop).\n' "$port"
   sbx exec "$sandbox_name" bash -lc '
-    exec /tmp/taskboard-venv/bin/python app.py --bind 0.0.0.0 --port 8090 --endpoint "$1" --origin "$2"
-  ' app "$model_endpoint" "http://127.0.0.1:$port"
+    export TASKBOARD_NVIDIA_TOKEN="$1"
+    exec /tmp/taskboard-venv/bin/python app.py --bind 0.0.0.0 --port 8090 --model "$2" --origin "$3"
+  ' app "$placeholder" "$model" "http://127.0.0.1:$port"
   exit
 fi
 
@@ -98,9 +121,10 @@ sbx exec "$sandbox_name" bash -lc 'exec /tmp/taskboard-venv/bin/python agent.py'
 if [[ "$mode" == --agentic-check ]]; then
   sbx exec "$sandbox_name" bash -lc '
     set -e
-    /tmp/taskboard-venv/bin/python agentic.py --endpoint "$1" --verify-demo handoff --output artifacts/agentic-run.json
-    /tmp/taskboard-venv/bin/python agentic.py --endpoint "$1" --verify-demo release --output artifacts/agentic-release.json
-  ' agentic "$model_endpoint"
+    export TASKBOARD_NVIDIA_TOKEN="$1"
+    /tmp/taskboard-venv/bin/python agentic.py --model "$2" --verify-demo handoff --output artifacts/agentic-run.json
+    /tmp/taskboard-venv/bin/python agentic.py --model "$2" --verify-demo release --output artifacts/agentic-release.json
+  ' agentic "$placeholder" "$model"
   cp "$workspace/artifacts/"agentic-{run,release}.json "$scratch/evidence/"
 fi
 if sbx exec "$sandbox_name" curl -fsS --max-time 12 -o /dev/null https://example.org; then

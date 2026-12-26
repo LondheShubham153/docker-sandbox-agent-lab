@@ -1,19 +1,20 @@
 # Task-board Assistant
 
-Give an AI agent a goal in plain English and watch it work a browser board. A local Qwen model reads the board, chooses which task to add or move, and checks what actually changed. The app streams those actions as they happen. Neither the model nor the board needs a cloud API key.
+Give an AI agent a goal in plain English and watch it work a browser board. An NVIDIA-hosted Nemotron model reads the board, chooses which task to add or move, and checks what actually changed. The app streams those actions as they happen. Docker injects the NVIDIA API key into requests outside the sandbox. The app sees a placeholder.
 
 ## Run the live demo
 
 1. Install [Docker Sandboxes](https://docs.docker.com/sandboxes-cli/install/) and run `sbx login`.
-2. Enable [Docker Model Runner](https://docs.docker.com/ai/model-runner/) in Docker Desktop. In **Settings → AI**, enable host-side TCP access on port **12434**.
-3. Pull the model and start the app.
+2. Put `NVIDIA_API_KEY=...` into a host-side `.env` in the project or its parent directory. You can also export the variable or set `NVIDIA_ENV_FILE` to an explicit file.
+3. Start the app.
 
    ```bash
-   docker model pull ai/qwen3:4b-instruct-2507-q4_K_M
    bash scripts/run-taskboard.sh --app
    ```
 
 4. Open [Task Board Agent](http://127.0.0.1:8090/) and click **Run agent**. Installation on a fresh sandbox may take a few minutes. Press Ctrl+C in the launcher terminal to stop and clean up.
+
+The default model is `nvidia/nemotron-3.5-super-vl-120b-a12b`. Set `NVIDIA_MODEL` if you want another NVIDIA-hosted model that supports tool calls. Prompts and tool results are sent to NVIDIA for inference. [NVIDIA API reference](https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b/apireference)
 
 Try the default goal, then replace it with **Add “Check release logs” and leave it in To do**. Every run starts with a fresh board. Follow the same four steps in the on-screen trace.
 
@@ -32,13 +33,14 @@ flowchart LR
     subgraph VM["Docker Sandbox"]
         App["Python app and tool loop"] -->|Three board tools| Chromium["Offline Chromium"]
     end
-    App <-->|Port 12434| Model["Docker Model Runner on the host"]
-    Key["Host-only dummy key"]
+    App -->|Request with placeholder| Proxy["Docker credential proxy"]
+    Proxy -->|HTTPS with NVIDIA credential| Model["NVIDIA-hosted Nemotron"]
+    Key["Host-side NVIDIA key"] --> Proxy
 ```
 
 - The sandbox mounts a fresh staging folder with the code, dependency lock, and demo board. The Git checkout and dummy key stay outside the mount. The launcher confirms from inside the VM that the key path is absent. It disables shared skills and MCP servers and clears the host SSH agent variable.
 - The launcher pins the shell kit by digest, uses a versioned browser kit, and installs Python dependencies with hashes. It revokes the temporary registry permissions and denies the two registry hosts before the demo runs.
-- Chromium runs offline. The Python app can reach the Model Runner service through the sandbox-scoped port rule. The launcher publishes the app on host loopback. The model can choose only the three listed board tools. [Docker Sandbox host service access](https://docs.docker.com/sandboxes-cli/workflows/development/#accessing-host-services-from-a-sandbox)
+- Chromium runs offline. The Python app has a sandbox-scoped HTTPS rule for `integrate.api.nvidia.com:443`. Docker binds the key to that hostname and the `Authorization` header. The launcher registers the secret over stdin and removes the mapping when it exits. The launcher publishes the app on host loopback. The model can choose only the three listed board tools. [Docker custom secrets](https://docs.docker.com/sandboxes-cli/configuration/credentials/custom-secrets/)
 - Use the integration check below to show Docker denying the sample destination `example.org` and recording the decision. The denial test covers that specific host.
 
 ## Check locally and in GitHub Actions
@@ -49,8 +51,8 @@ bash scripts/run-taskboard.sh --check
 bash scripts/run-taskboard.sh --agentic-check
 ```
 
-`--check` runs a repeatable browser test from the checked-in JSON plan and verifies the sandbox boundary. `--agentic-check` also runs both demo goals against the real model and asserts the final columns. It needs the same Docker Model Runner setup as the app. Both commands clean up the sandbox and save their evidence in `artifacts/`.
+`--check` runs a repeatable browser test from the checked-in JSON plan and verifies the sandbox boundary. `--agentic-check` also runs both demo goals against the real model and asserts the final columns. It needs the same NVIDIA credential setup as the app. Both commands clean up the sandbox and save their evidence in `artifacts/`.
 
-Pushes and pull requests run Python checks on hosted Ubuntu. For the sandbox job, use **Actions → Task-board Assistant → Run workflow** on the default branch. Select the live model input to include the Qwen run. The uploaded artifact contains the board snapshot, screenshot, and sandbox checks. The live model option adds `agentic-run.json` and `agentic-release.json` with the model's tool calls and the final boards.
+Pushes and pull requests run Python checks on hosted Ubuntu. For the sandbox job, use **Actions → Task-board Assistant → Run workflow** on the default branch. Select the live model input to include the NVIDIA runs. For this mode, set the GitHub Actions secret `NVIDIA_API_KEY` or configure the trusted runner with a host-side `NVIDIA_ENV_FILE`. The key is read by the launcher and passed directly to Docker’s host-side credential store. The uploaded artifact contains the board snapshot, screenshot, and sandbox checks. The live model option adds `agentic-run.json` and `agentic-release.json` with the model's tool calls and the final boards.
 
 Use a repository-scoped ephemeral runner labelled `sbx-demo` on a supported host with `sbx` installed and signed in. On Linux, configure KVM access. Keep the repository private when using a personal runner. The self-hosted job runs only on manual dispatch from the default branch. The workflow uses read-only repository permissions and disables checkout credential persistence. [Docker's CI guide](https://docs.docker.com/sandboxes-cli/workflows/automation/) · [GitHub's ephemeral runner guidance](https://docs.github.com/en/actions/reference/runners/self-hosted-runners#ephemeral-runners-for-autoscaling)
