@@ -4,6 +4,11 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      agentic:
+        description: Also run the live agent with Docker Model Runner on the runner
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -17,7 +22,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Test task validation and board evidence
+      - name: Test the agent loop and board validation
         run: python3 -m unittest discover -s tests -v
       - name: Validate the sandbox runner
         run: bash -n scripts/run-taskboard.sh
@@ -35,7 +40,14 @@ jobs:
       - name: Check Docker Sandboxes
         run: sbx version && sbx daemon status
       - name: Run the task-board assistant and verify its boundary
-        run: bash scripts/run-taskboard.sh
+        env:
+          MODEL_CHECK: ${{ inputs.agentic }}
+        run: |
+          if [[ "$MODEL_CHECK" == true ]]; then
+            bash scripts/run-taskboard.sh --agentic-check
+          else
+            bash scripts/run-taskboard.sh --check
+          fi
       - name: Upload the board and sandbox evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

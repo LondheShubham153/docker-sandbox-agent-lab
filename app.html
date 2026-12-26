@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Task Board Agent</title>
+<style>
+:root{--ink:#07312a;--muted:#3e5e54;--paper:#edf3e8;--rule:#bbccbb;--accent:#155942;--card:#fefff8}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 "Avenir Next","Segoe UI",sans-serif}
+main{max-width:1160px;margin:auto;padding:26px clamp(18px,5vw,48px) 45px}header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--rule);padding-bottom:14px}
+header span,#state,.tool-name{font:13px/1.4 ui-monospace,Menlo,monospace;color:var(--muted)}
+h1,h2,p{margin:0}h1{font:600 clamp(42px,8vw,75px)/1 Georgia,serif;letter-spacing:-.055em;margin:29px 0 12px}
+.intro{color:var(--muted);max-width:63ch;margin-bottom:20px}label{font-weight:700;display:block;margin-bottom:6px}
+textarea{display:block;width:100%;min-height:86px;padding:11px;border:1px solid #779989;border-radius:7px;background:var(--card);color:var(--ink);font:inherit;resize:vertical}
+button{padding:9px 17px;background:var(--accent);border:0;border-radius:6px;color:white;font:inherit;font-weight:700;cursor:pointer}
+button:disabled{opacity:.65;cursor:wait}:focus-visible{outline:3px solid #13618f;outline-offset:3px}
+.actions{display:flex;align-items:center;gap:13px;margin:12px 0 23px}
+.workspace{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px}
+.panel{border:1px solid var(--rule);border-radius:9px;background:var(--card);padding:15px;min-height:200px}
+h2{font:600 26px/1.15 Georgia,serif;margin-bottom:11px}
+.board{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.column{background:#e7efe2;padding:10px;border-radius:6px;min-height:120px}
+.column h3{margin:0;font-size:15px}.column ul{list-style:none;margin:8px 0 0;padding:0}
+.column li{background:white;border:1px solid var(--rule);border-radius:4px;margin-bottom:6px;padding:6px;overflow-wrap:anywhere}
+#trace{padding-left:26px;margin:0}#trace li{margin:7px 0;overflow-wrap:anywhere}
+#result{margin-top:12px;overflow-wrap:anywhere}.error{color:#8a2a20}
+@media(max-width:670px){.workspace{grid-template-columns:1fr}.board{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<main>
+  <header><strong>TASK BOARD / AGENT LAB</strong><span>Local model · Browser tools</span></header>
+  <h1>Give the board a goal.</h1>
+  <p class="intro">The model decides when to read the board, add a task, or move it to Done. Each run starts with a fresh practice board.</p>
+  <form id="goal-form">
+    <label for="goal">What should the agent do?</label>
+    <textarea id="goal" maxlength="1000" required>Add "Review staging logs", "Run the smoke check", and "Draft the handoff". Mark only "Run the smoke check" done and verify the board.</textarea>
+    <div class="actions"><button id="run" type="submit">Run agent</button><span id="state" role="status">Ready</span></div>
+  </form>
+  <div class="workspace">
+    <section class="panel"><h2>Browser board</h2>
+      <div class="board">
+        <section class="column"><h3>To do</h3><ul id="todo"></ul></section>
+        <section class="column"><h3>Done</h3><ul id="done"></ul></section>
+      </div>
+    </section>
+    <section class="panel"><h2>Agent activity</h2><ol id="trace" aria-live="polite"></ol><p id="result" role="status"></p></section>
+  </div>
+</main>
+<script>
+const form = document.querySelector('#goal-form');
+const run = document.querySelector('#run');
+const state = document.querySelector('#state');
+const trace = document.querySelector('#trace');
+const result = document.querySelector('#result');
+
+function showBoard(columns) {
+  for (const name of ['todo', 'done']) {
+    const list = document.getElementById(name);
+    list.replaceChildren();
+    for (const title of columns[name]) {
+      const item = document.createElement('li');
+      item.textContent = title;
+      list.append(item);
+    }
+  }
+}
+
+function handle(event) {
+  if (event.type === 'start') state.textContent = 'Connected to ' + event.model.split(':')[0];
+  if (event.type === 'turn') state.textContent = 'Model turn ' + event.number;
+  if (event.type === 'tool') {
+    const item = document.createElement('li');
+    const name = document.createElement('span');
+    name.className = 'tool-name';
+    name.textContent = event.name;
+    item.append(name);
+    const title = event.arguments?.title;
+    if (title) item.append(' · ' + title);
+    if (event.error) item.append(' · ' + event.error);
+    trace.append(item);
+    if (event.columns) showBoard(event.columns);
+  }
+  if (event.type === 'done' || event.type === 'error') {
+    state.textContent = event.type === 'done' ? 'Finished' : 'Stopped';
+    result.className = event.type === 'error' ? 'error' : '';
+    result.textContent = event.message;
+  }
+}
+
+form.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  run.disabled = true;
+  state.textContent = 'Starting browser';
+  trace.replaceChildren();
+  result.textContent = '';
+  showBoard({todo: [], done: []});
+  try {
+    const response = await fetch('/run', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({goal: document.querySelector('#goal').value}),
+    });
+    if (!response.ok || !response.body) throw new Error('Run request failed (HTTP ' + response.status + ').');
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let pending = '';
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      pending += value;
+      const lines = pending.split('\n');
+      pending = lines.pop();
+      for (const line of lines) if (line) handle(JSON.parse(line));
+    }
+    if (pending.trim()) handle(JSON.parse(pending));
+    if (!result.textContent) throw new Error('The run ended before reporting a result.');
+  } catch (error) {
+    handle({type: 'error', message: error.message});
+  } finally {
+    run.disabled = false;
+  }
+});
+</script>
+</body>
+</html>

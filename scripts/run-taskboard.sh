@@ -1,6 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 unset SSH_AUTH_SOCK
+mode="${1:---check}"
+case "$mode" in
+  --check|--agentic-check|--app) ;;
+  *) echo "Usage: $0 [--check|--agentic-check|--app]" >&2; exit 2 ;;
+esac
+port="${TASKBOARD_PORT:-8090}"
+if [[ ! "$port" =~ ^[1-9][0-9]{0,4}$ ]] || (( port > 65535 )); then
+  echo "TASKBOARD_PORT must be a port from 1 to 65535." >&2
+  exit 2
+fi
+model_endpoint=http://host.docker.internal:12434/engines/v1/chat/completions
 
 root=$(cd "$(dirname "$0")/.." && pwd -P)
 artifact_dir="$root/artifacts"
@@ -30,7 +41,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 mkdir -p "$workspace/board" "$scratch/host-only" "$scratch/evidence"
-cp "$root/agent.py" "$root/requirements.txt" "$workspace/"
+cp "$root/"{agent.py,agentic.py,app.py,app.html,requirements.txt} "$workspace/"
 cp "$root/board/"{index.html,task-plan.json} "$workspace/board/"
 host_fixture="$scratch/host-only/fake-key.txt"
 (umask 077; printf '%s\n' 'DUMMY-KEY-FOR-THE-TRAINING-LAB' > "$host_fixture")
@@ -66,9 +77,30 @@ for host in pypi.org files.pythonhosted.org; do
   sbx policy deny network --sandbox "$sandbox_name" "$host"
 done
 
+if [[ "$mode" != --check ]]; then
+  sbx policy allow network --sandbox "$sandbox_name" localhost:12434
+  sbx exec "$sandbox_name" curl -fsS --max-time 10 -o /dev/null \
+    http://host.docker.internal:12434/engines/v1/models
+fi
+
+if [[ "$mode" == --app ]]; then
+  sbx port publish "$sandbox_name" "127.0.0.1:$port:8090"
+  printf 'Open http://127.0.0.1:%s (Ctrl+C to stop).\n' "$port"
+  sbx exec "$sandbox_name" bash -lc '
+    exec /tmp/taskboard-venv/bin/python app.py --bind 0.0.0.0 --port 8090 --endpoint "$1" --origin "$2"
+  ' app "$model_endpoint" "http://127.0.0.1:$port"
+  exit
+fi
+
 # Python follows the kit's PLAYWRIGHT_BROWSERS_PATH from its login profile.
 # Playwright puts Chromium in an offline context before the task starts.
 sbx exec "$sandbox_name" bash -lc 'exec /tmp/taskboard-venv/bin/python agent.py'
+if [[ "$mode" == --agentic-check ]]; then
+  sbx exec "$sandbox_name" bash -lc '
+    exec /tmp/taskboard-venv/bin/python agentic.py --endpoint "$1" --verify-demo --output artifacts/agentic-run.json
+  ' agentic "$model_endpoint"
+  cp "$workspace/artifacts/agentic-run.json" "$scratch/evidence/"
+fi
 if sbx exec "$sandbox_name" curl -fsS --max-time 12 -o /dev/null https://example.org; then
   echo "The denied destination unexpectedly responded." >&2
   exit 1
@@ -82,5 +114,8 @@ for file in task-board.html board.png board-evidence.json; do
   test -s "$workspace/artifacts/$file"
   cp "$workspace/artifacts/$file" "$artifact_dir/$file"
 done
-cp "$scratch/evidence/"{kernel.txt,workspace-check.txt,network-log.txt} "$artifact_dir/"
+cp "$scratch/evidence/"*.txt "$artifact_dir/"
+if [[ "$mode" == --agentic-check ]]; then
+  cp "$scratch/evidence/agentic-run.json" "$artifact_dir/"
+fi
 printf 'Evidence saved to %s\n' "$artifact_dir"

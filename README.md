@@ -1,41 +1,56 @@
 # Task-board Assistant
 
-A Python browser project for students learning Playwright, Docker Sandboxes, and GitHub Actions. The assistant reads a small JSON plan, opens a practice board in Chromium, adds three tasks, and marks the smoke check done. It verifies both columns and applies the same plan a second time to prove it doesn't create duplicates.
+Give an AI agent a goal in plain English and watch it work a browser board. A local Qwen model reads the board, chooses which task to add or move, and checks what actually changed. The app streams those actions as they happen. Neither the model nor the board needs a cloud API key.
 
-The board is a local HTML file. The agent follows explicit rules, so it needs no model account, API key, app server, or published port.
+## Run the live demo
 
-## Show it in four steps
+1. Install [Docker Sandboxes](https://docs.docker.com/sandboxes-cli/install/) and run `sbx login`.
+2. Enable [Docker Model Runner](https://docs.docker.com/ai/model-runner/) in Docker Desktop. In **Settings → AI**, enable host-side TCP access on port **12434**.
+3. Pull the model and start the app.
 
-| Step | What to show |
+   ```bash
+   docker model pull ai/qwen3:4b-instruct-2507-q4_K_M
+   bash scripts/run-taskboard.sh --app
+   ```
+
+4. Open [Task Board Agent](http://127.0.0.1:8090/) and click **Run agent**. Installation on a fresh sandbox may take a few minutes. Press Ctrl+C in the launcher terminal to stop and clean up.
+
+Try the default goal, then replace it with **Add “Check release logs” and leave it in To do**. Every run starts with a fresh board. Follow the same four steps in the on-screen trace.
+
+| Step | What students can see |
 | --- | --- |
-| 1. Give the agent a task plan | Open board/task-plan.json. Predict which tasks will move to Done. |
-| 2. Run the browser inside Docker Sandboxes | Run the script below. The shell kit and Playwright kit give Python a local Chromium browser inside the sandbox's Linux VM. |
-| 3. Check the boundary | The sandbox can read the task plan and write outputs. The dummy key in a sibling folder is outside its mount. A separate curl test verifies Docker blocks example.org and records the decision. |
-| 4. Show CI | Download task-board-evidence from a manual Actions run. Open the interactive board snapshot and compare it with the machine-readable evidence. |
+| Observe | The model calls `read_board`. Playwright reads the current columns in Chromium. |
+| Decide | The model sees the current board and selects `add_task` or `set_done` with arguments. |
+| Act | The Python tool clicks or types in Chromium and returns the resulting columns. |
+| Verify | The model reads the board again and reports the result. The loop requires a fresh read after each batch of changes before it will accept a final answer. |
 
-## Run locally in Docker Sandboxes
+## What Docker Sandboxes controls
 
-Install a [supported version of sbx](https://docs.docker.com/sandboxes-cli/install/) and run sbx login in your terminal. If Docker asks for a local network preset, choose one before running the script. The lab adds rules only for its disposable sandbox.
+```mermaid
+flowchart LR
+    Student["Student's browser"] -->|Local port| App
+    subgraph VM["Docker Sandbox"]
+        App["Python app and tool loop"] -->|Three board tools| Chromium["Offline Chromium"]
+    end
+    App <-->|Port 12434| Model["Docker Model Runner on the host"]
+    Key["Host-only dummy key"]
+```
 
-    python3 -m unittest discover -s tests -v
-    bash scripts/run-taskboard.sh
+- The sandbox mounts a fresh staging folder with the code, dependency lock, and demo board. The Git checkout and dummy key stay outside the mount. The launcher confirms from inside the VM that the key path is absent. It disables shared skills and MCP servers and clears the host SSH agent variable.
+- The launcher pins the shell kit by digest, uses a versioned browser kit, and installs Python dependencies with hashes. It revokes the temporary registry permissions and denies the two registry hosts before the demo runs.
+- Chromium runs offline. The Python app can reach the Model Runner service through the sandbox-scoped port rule. The launcher publishes the app on host loopback. The model can choose only the three listed board tools. [Docker Sandbox host service access](https://docs.docker.com/sandboxes-cli/workflows/development/#accessing-host-services-from-a-sandbox)
+- Use the integration check below to show Docker denying the sample destination `example.org` and recording the decision. The denial test covers that specific host.
 
-Open **artifacts/task-board.html** in a browser. You can move tasks between columns or add one yourself. This is an interactive snapshot, and edits there don't change the recorded evidence. **artifacts/board.png** is the actual browser screenshot. **board-evidence.json** records the actions and final columns.
+## Check locally and in GitHub Actions
 
-The first run provisions Chromium and downloads hash-checked Python packages, which can take a few minutes. Rehearse before presenting. To make a different demonstration, change board/task-plan.json and rerun the script.
+```bash
+python3 -m unittest discover -s tests -v
+bash scripts/run-taskboard.sh --check
+bash scripts/run-taskboard.sh --agentic-check
+```
 
-## What is shared
+`--check` runs a repeatable browser test from the checked-in JSON plan and verifies the sandbox boundary. `--agentic-check` also runs the default goal against the real model and asserts the final columns. It needs the same Docker Model Runner setup as the app. Both commands clean up the sandbox and save their evidence in `artifacts/`.
 
-- The sandbox mounts a temporary directory containing only the Python program, dependency lock, board, and task plan. The Git checkout, credentials, and dummy host key stay outside that mount. The runner disables the shared skills store and MCP servers and doesn't forward the host SSH agent.
-- The shell and browser kits are pinned. Python dependencies are pinned with hashes and are installed from PyPI. The run removes its temporary registry allow rules and denies those hosts before starting the offline browser. Docker enforces a separate sandbox-scoped denial for the network exercise.
-- Each run has a fresh sandbox name and bounded CPU and memory. The script copies outputs out before removing the sandbox. The local browser snapshot does not make a public deployment.
+Pushes and pull requests run Python checks on hosted Ubuntu. For the sandbox job, use **Actions → Task-board Assistant → Run workflow** on the default branch. Select the live model input to include the Qwen run. The uploaded artifact contains the board snapshot, screenshot, and sandbox checks. The live model option adds `agentic-run.json` with the model's tool calls and the final board.
 
-## Run in GitHub Actions
-
-Pushes and pull requests run the Python unit tests on GitHub's hosted Ubuntu runner. For the full browser lab, open **Actions → Task-board Assistant → Run workflow** on the default branch.
-
-The live job uses a repository-scoped runner labelled **sbx-demo** with sbx installed and signed in. Use a one-job ephemeral runner on a supported Mac or a Linux runner with working KVM. Keep the repository private when using a personal machine as a runner. On Ubuntu, configure access to KVM before registering the runner. [Docker's CI guide](https://docs.docker.com/sandboxes-cli/workflows/automation/) · [GitHub's ephemeral runner guidance](https://docs.github.com/en/actions/reference/runners/self-hosted-runners#ephemeral-runners-for-autoscaling)
-
-The sandbox job runs on manual dispatch from the default branch, independently of PR checks. The workflow grants read-only repository access and does not persist checkout credentials. No workflow token is passed into the sandbox. Uploading the artifact is the delivery step.
-
-[Docker Sandboxes workspace model](https://docs.docker.com/sandboxes/workspaces/) · [Docker's Playwright kit](https://hub.docker.com/r/sbx/playwright) · [Python Playwright](https://playwright.dev/python/)
+Use a repository-scoped ephemeral runner labelled `sbx-demo` on a supported host with `sbx` installed and signed in. On Linux, configure KVM access. Keep the repository private when using a personal runner. The self-hosted job runs only on manual dispatch from the default branch. The workflow uses read-only repository permissions and disables checkout credential persistence. [Docker's CI guide](https://docs.docker.com/sandboxes-cli/workflows/automation/) · [GitHub's ephemeral runner guidance](https://docs.github.com/en/actions/reference/runners/self-hosted-runners#ephemeral-runners-for-autoscaling)
