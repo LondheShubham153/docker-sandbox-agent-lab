@@ -1,0 +1,126 @@
+"""Capture the current presentation UI and verify the live NVIDIA flow."""
+
+import argparse
+from base64 import b64encode
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+from pathlib import Path
+import re
+from threading import Thread
+
+from playwright.sync_api import expect, sync_playwright
+
+from agentic import GOAL, MODEL, verify_demo_columns
+from app import APP_DIR, make_handler
+
+
+def read_dashboard(page):
+    return {column: page.locator(f"#{column} li").all_text_contents() for column in ("todo", "done")}
+
+
+def exercise_agent(page, model, output):
+    page.locator("#goal").fill(GOAL)
+    run = page.locator("#run")
+    with page.expect_response(lambda response: response.request.method == "POST" and response.url.endswith("/run")) as result:
+        run.click()
+    expect(page.locator("#state")).to_have_text(re.compile("^(Finished|Stopped)$"), timeout=180_000)
+    expect(run).to_be_enabled()
+    if page.locator("#state").inner_text() == "Stopped":
+        raise RuntimeError(page.locator("#result").inner_text())
+    columns = read_dashboard(page)
+    verify_demo_columns(columns, "handoff")
+    events = [json.loads(line) for line in result.value.text().splitlines() if line.strip()]
+    if events[0] != {"type": "start", "model": model} or events[-1]["type"] != "done":
+        raise RuntimeError("The dashboard did not complete a run with the configured model.")
+    if page.locator("#trace li").count() != sum(event["type"] == "tool" for event in events):
+        raise RuntimeError("The dashboard did not display every tool event.")
+    (output / "agentic-run.json").write_text(
+        json.dumps({"model": model, "goal": GOAL, "events": events[1:], "columns": columns}, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+
+def show_browser_check(page, output):
+    evidence = json.loads((output / "board-evidence.json").read_text(encoding="utf-8"))
+    page.evaluate(
+        """({columns, actions}) => {
+          for (const action of actions) {
+            showAction({
+              name: action.action === 'add' ? 'add_task' : 'set_done',
+              arguments: action,
+              changed: true,
+            });
+          }
+          showBoard(columns);
+          handle({type: 'done', message: 'Verified the final board. Applying the plan again made no changes.'});
+          byId('goal').value = 'Apply the release handoff task plan and verify both board columns.';
+          byId('turn-count').textContent = 'Scripted browser check';
+          byId('result-title').textContent = 'Browser check';
+          byId('model').textContent = 'Scripted browser check';
+        }""",
+        evidence,
+    )
+    if read_dashboard(page) != evidence["columns"]:
+        raise RuntimeError("The browser-check dashboard differs from the recorded board.")
+
+
+def save_dashboard(page, output):
+    page.screenshot(path=output / "board.png", full_page=True)
+    css = (APP_DIR / "app.css").read_text(encoding="utf-8")
+    logo = "data:image/png;base64," + b64encode((APP_DIR / "tws-logo.png").read_bytes()).decode("ascii")
+    snapshot = page.evaluate(
+        """({css, logo}) => {
+          const snapshot = document.documentElement.cloneNode(true);
+          for (const element of snapshot.querySelectorAll('script, link, button, .form-footer, .presets')) {
+            element.remove();
+          }
+          const style = document.createElement('style');
+          style.textContent = css;
+          snapshot.querySelector('head').append(style);
+          snapshot.querySelector('.brand img').src = logo;
+          snapshot.querySelector('.brand').href = '#main';
+          snapshot.querySelector('#goal').textContent = document.querySelector('#goal').value;
+          snapshot.querySelector('#goal').readOnly = true;
+          snapshot.querySelector('#state').textContent = 'Saved run';
+          return '<!doctype html>\\n' + snapshot.outerHTML;
+        }""",
+        {"css": css, "logo": logo},
+    )
+    (output / "task-board.html").write_text(snapshot, encoding="utf-8")
+
+
+def capture(output, model, live):
+    output.mkdir(parents=True, exist_ok=True)
+    with ThreadingHTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler) as server:
+        origin = f"http://127.0.0.1:{server.server_port}"
+        server.RequestHandlerClass = make_handler(model, origin)
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    page = browser.new_page(viewport={"width": 1280, "height": 720}, reduced_motion="reduce")
+                    page.goto(origin + "/#present")
+                    expect(page.get_by_role("heading", name="Task-board Assistant")).to_be_visible()
+                    expect(page.get_by_role("button", name="Presentation view")).to_have_attribute("aria-pressed", "true")
+                    if live:
+                        exercise_agent(page, model, output)
+                    else:
+                        show_browser_check(page, output)
+                    save_dashboard(page, output)
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--model", default=MODEL)
+    parser.add_argument("--live", action="store_true")
+    args = parser.parse_args()
+    capture(args.output, args.model, args.live)
+    print("Saved the current presentation dashboard as board.png and task-board.html.")

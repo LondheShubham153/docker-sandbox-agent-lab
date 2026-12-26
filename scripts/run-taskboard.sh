@@ -55,7 +55,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 mkdir -p "$workspace/board" "$scratch/host-only" "$scratch/evidence"
-cp "$root/"{agent.py,agentic.py,app.py,app.html,app.css,app.js,tws-logo.png,requirements.txt} "$workspace/"
+cp "$root/"{agent.py,agentic.py,capture_dashboard.py,app.py,app.html,app.css,app.js,tws-logo.png,requirements.txt} "$workspace/"
 cp "$root/board/"{index.html,task-plan.json} "$workspace/board/"
 host_fixture="$scratch/host-only/fake-key.txt"
 (umask 077; printf '%s\n' 'DUMMY-KEY-FOR-THE-TRAINING-LAB' > "$host_fixture")
@@ -121,10 +121,12 @@ if [[ "$mode" == --agentic-check ]]; then
   sbx exec "$sandbox_name" bash -lc '
     set -e
     export TASKBOARD_NVIDIA_TOKEN="$1"
-    /tmp/taskboard-venv/bin/python agentic.py --model "$2" --verify-demo handoff --output artifacts/agentic-run.json
+    /tmp/taskboard-venv/bin/python capture_dashboard.py --model "$2" --output artifacts --live
     /tmp/taskboard-venv/bin/python agentic.py --model "$2" --verify-demo release --output artifacts/agentic-release.json
   ' agentic "$placeholder" "$model"
   cp "$workspace/artifacts/"agentic-{run,release}.json "$scratch/evidence/"
+else
+  sbx exec "$sandbox_name" bash -lc 'exec /tmp/taskboard-venv/bin/python capture_dashboard.py --output artifacts'
 fi
 if sbx exec "$sandbox_name" curl -fsS --max-time 12 -o /dev/null https://example.org; then
   echo "The denied destination unexpectedly responded." >&2

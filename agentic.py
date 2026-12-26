@@ -177,6 +177,14 @@ def run_browser(goal, model, emit):
             browser.close()
 
 
+def verify_demo_columns(columns, demo):
+    expected = {"todo": ["Check release logs"], "done": []}
+    if demo == "handoff":
+        expected = {"todo": ["Draft the handoff", "Review staging logs"], "done": ["Run the smoke check"]}
+    if {key: sorted(value) for key, value in columns.items()} != expected:
+        raise RuntimeError("The model reached a different board state than the demo goal requests.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--goal", default=GOAL)
@@ -189,11 +197,7 @@ def main():
         goal = ALTERNATE_GOAL if args.verify_demo == "release" else args.goal
         columns = run_browser(goal, args.model, events.append)
         if args.verify_demo:
-            expected = {"todo": ["Check release logs"], "done": []}
-            if args.verify_demo == "handoff":
-                expected = {"todo": ["Draft the handoff", "Review staging logs"], "done": ["Run the smoke check"]}
-            if {key: sorted(value) for key, value in columns.items()} != expected:
-                raise RuntimeError("The model reached a different board state than the demo goal requests.")
+            verify_demo_columns(columns, args.verify_demo)
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps({"model": args.model, "goal": goal, "events": events,
                                           "columns": columns}, indent=2) + "\n")
