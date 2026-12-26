@@ -11,10 +11,14 @@ const result = byId('result');
 const handoff = byId('handoff-download');
 const focusWindow = byId('focus-window');
 const presentation = byId('presentation-toggle');
+const comparison = byId('comparison');
+const comparisonToggle = byId('comparison-toggle');
+comparisonToggle.addEventListener('click', () => comparison.showModal());
+comparison.addEventListener('close', () => comparisonToggle.focus());
 const presets = [...form.querySelectorAll('[data-example]')];
 const examples = {
   handoff: goal.defaultValue,
-  logs: 'Add "Check release logs" and leave it in To do.',
+  logs: form.querySelector('[data-example="logs"]').dataset.goal,
 };
 const toolLabels = {
   read_board: 'Read board',
@@ -29,7 +33,6 @@ function clearHandoff() {
   handoff.removeAttribute('href');
   handoff.hidden = true;
 }
-
 
 function setPresentation(active) {
   document.body.classList.toggle('presentation', active);

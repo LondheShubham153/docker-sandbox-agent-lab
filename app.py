@@ -1,12 +1,13 @@
 """Loopback-only web interface for the sandboxed task-board agent."""
 
 import argparse
+from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 from threading import Lock
 
-from agentic import MODEL, run_browser
+from agentic import ALTERNATE_GOAL, GOAL, MODEL, run_browser
 
 APP_DIR = Path(__file__).resolve().parent
 ASSETS = {
@@ -30,6 +31,10 @@ def make_handler(model, origin):
             elif self.path in ASSETS:
                 filename, media = ASSETS[self.path]
                 content = (APP_DIR / filename).read_bytes()
+                if self.path == "/":
+                    content = content.replace(b"{{GOAL}}", escape(GOAL).encode()).replace(
+                        b"{{ALTERNATE_GOAL}}", escape(ALTERNATE_GOAL).encode()
+                    )
             else:
                 self.send_error(404)
                 return

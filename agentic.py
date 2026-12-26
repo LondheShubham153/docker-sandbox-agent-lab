@@ -1,21 +1,27 @@
 """Let an NVIDIA-hosted language model choose from a small set of real browser tools."""
 
-import argparse
 import json
 import os
 import re
 from pathlib import Path
 from urllib import error, request
 
-from agent import BOARD, read_columns
+BOARD = Path(__file__).with_name("board") / "index.html"
 
 MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b"
 ENDPOINT = "https://integrate.api.nvidia.com/v1/chat/completions"
-ALTERNATE_GOAL = 'Add "Check release logs" and leave it in To do.'
+HANDOFF_TASKS = ("Review staging logs", "Run the smoke check", "Draft the handoff")
+SMOKE_CHECK = HANDOFF_TASKS[1]
+RELEASE_TASK = "Check release logs"
+ALTERNATE_GOAL = f'Add "{RELEASE_TASK}" and leave it in To do.'
 GOAL = (
-    'Add "Review staging logs", "Run the smoke check", and "Draft the handoff". '
-    'Mark only "Run the smoke check" done. Verify the board and create a release handoff Markdown file.'
+    f'Add "{HANDOFF_TASKS[0]}", "{SMOKE_CHECK}", and "{HANDOFF_TASKS[2]}". '
+    f'Mark only "{SMOKE_CHECK}" done. Verify the board and create a release handoff Markdown file.'
 )
+EXPECTED_BOARDS = {
+    GOAL: {"todo": [title for title in HANDOFF_TASKS if title != SMOKE_CHECK], "done": [SMOKE_CHECK]},
+    ALTERNATE_GOAL: {"todo": [RELEASE_TASK], "done": []},
+}
 PROMPT = (
     "You are a task-board agent. Use only the provided browser tools. "
     "First call read_board. Use the user's exact task titles. "
@@ -88,6 +94,20 @@ def ask_model(model, messages):
         raise RuntimeError(f"NVIDIA returned HTTP {exc.code}. Check the API key, model access, or quota.") from exc
     except (error.URLError, KeyError, IndexError, OSError, ValueError) as exc:
         raise RuntimeError("The NVIDIA model request failed. Check sandbox connectivity and try again.") from exc
+
+
+def open_board(browser):
+    page = browser.new_page(offline=True, service_workers="block")
+    page.set_default_timeout(5000)
+    page.goto(BOARD.as_uri())
+    return page
+
+
+def read_columns(page):
+    return {
+        column: page.get_by_role("list", name=label).locator("li span").all_inner_texts()
+        for column, label in (("todo", "To do tasks"), ("done", "Done tasks"))
+    }
 
 
 def use_tool(page, name, args):
@@ -198,10 +218,7 @@ def run_browser(goal, model, emit):
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         try:
-            context = browser.new_context(offline=True, service_workers="block")
-            page = context.new_page()
-            page.set_default_timeout(5000)
-            page.goto(BOARD.as_uri())
+            page = open_board(browser)
             run_loop(
                 goal,
                 lambda messages: ask_model(model, messages),
@@ -213,34 +230,9 @@ def run_browser(goal, model, emit):
             browser.close()
 
 
-def verify_demo_columns(columns, demo):
-    expected = {"todo": ["Check release logs"], "done": []}
-    if demo == "handoff":
-        expected = {"todo": ["Draft the handoff", "Review staging logs"], "done": ["Run the smoke check"]}
-    if {key: sorted(value) for key, value in columns.items()} != expected:
-        raise RuntimeError("The model reached a different board state than the demo goal requests.")
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--goal", default=GOAL)
-    parser.add_argument("--model", default=MODEL)
-    parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--verify-demo", choices=("handoff", "release"))
-    args = parser.parse_args()
-    events = []
-    try:
-        goal = ALTERNATE_GOAL if args.verify_demo == "release" else args.goal
-        columns = run_browser(goal, args.model, events.append)
-        if args.verify_demo:
-            verify_demo_columns(columns, args.verify_demo)
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(json.dumps({"model": args.model, "goal": goal, "events": events,
-                                          "columns": columns}, indent=2) + "\n")
-        print(f"Verified model-driven browser run with {len(events)} events. Trace: {args.output}")
-    except (OSError, RuntimeError) as exc:
-        parser.exit(1, f"{exc}\n")
-
-
-if __name__ == "__main__":
-    main()
+def verify_demo_columns(columns, goal):
+    expected = EXPECTED_BOARDS[goal]
+    if {key: sorted(value) for key, value in columns.items()} != {
+        key: sorted(value) for key, value in expected.items()
+    }:
+        raise RuntimeError("The final board did not match the demo goal.")

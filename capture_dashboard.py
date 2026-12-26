@@ -10,7 +10,10 @@ from threading import Thread
 
 from playwright.sync_api import expect, sync_playwright
 
-from agentic import GOAL, MODEL, render_handoff, verify_demo_columns
+from agentic import (
+    ALTERNATE_GOAL, GOAL, HANDOFF_TASKS, MODEL, SMOKE_CHECK,
+    open_board, read_columns, render_handoff, use_tool, verify_demo_columns,
+)
 from app import APP_DIR, make_handler
 
 
@@ -18,8 +21,8 @@ def read_dashboard(page):
     return {column: page.locator(f"#{column} li").all_text_contents() for column in ("todo", "done")}
 
 
-def exercise_agent(page, model, output):
-    page.locator("#goal").fill(GOAL)
+def exercise_agent(page, model, goal):
+    page.locator("#goal").fill(goal)
     run = page.locator("#run")
     with page.expect_response(lambda response: response.request.method == "POST" and response.url.endswith("/run")) as result:
         run.click()
@@ -28,12 +31,16 @@ def exercise_agent(page, model, output):
     if page.locator("#state").inner_text() == "Stopped":
         raise RuntimeError(page.locator("#result").inner_text())
     columns = read_dashboard(page)
-    verify_demo_columns(columns, "handoff")
+    verify_demo_columns(columns, goal)
     events = [json.loads(line) for line in result.value.text().splitlines() if line.strip()]
-    if events[0] != {"type": "start", "model": model} or events[-1]["type"] != "done":
+    if not events or events[0] != {"type": "start", "model": model} or events[-1]["type"] != "done":
         raise RuntimeError("The dashboard did not complete a run with the configured model.")
     if page.locator("#trace li").count() != sum(event["type"] == "tool" for event in events):
         raise RuntimeError("The dashboard did not display every tool event.")
+    return {"model": model, "goal": goal, "events": events[1:], "columns": columns}
+
+
+def download_handoff(page, output, columns):
     with page.expect_download() as result:
         page.get_by_role("link", name="Download release handoff (.md)", exact=True).click()
     download = result.value
@@ -42,29 +49,41 @@ def exercise_agent(page, model, output):
     download.save_as(output / download.suggested_filename)
     if (output / download.suggested_filename).read_text(encoding="utf-8") != render_handoff(columns):
         raise RuntimeError("The downloaded handoff does not match the verified final board.")
-    (output / "agentic-run.json").write_text(
-        json.dumps({"model": model, "goal": GOAL, "events": events[1:], "columns": columns}, indent=2) + "\n",
-        encoding="utf-8",
-    )
 
 
-def show_browser_check(page, output):
-    evidence = json.loads((output / "board-evidence.json").read_text(encoding="utf-8"))
+def write_json(path, value):
+    path.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
+
+
+def check_board(browser):
+    board = open_board(browser)
+    actions = []
+    operations = [("add_task", {"title": title}) for title in HANDOFF_TASKS]
+    operations.append(("set_done", {"title": SMOKE_CHECK, "done": True}))
+    try:
+        for name, args in operations:
+            result = use_tool(board, name, args)
+            actions.append({"name": name, "arguments": args, **result})
+        columns = read_columns(board)
+        verify_demo_columns(columns, GOAL)
+        if any(use_tool(board, name, args)["changed"] for name, args in operations):
+            raise RuntimeError("Repeating the browser check changed the board.")
+        return {"actions": actions, "columns": columns, "second_pass_changes": 0}
+    finally:
+        board.close()
+
+
+def show_browser_check(page, evidence):
     page.evaluate(
         """({columns, actions}) => {
-          for (const action of actions) {
-            showAction({
-              name: action.action === 'add' ? 'add_task' : 'set_done',
-              arguments: action,
-              changed: true,
-            });
-          }
+          for (const action of actions) showAction(action);
           showBoard(columns);
           handle({type: 'done', message: 'Verified the final board. Applying the plan again made no changes.'});
           byId('goal').value = 'Apply the release handoff task plan and verify both board columns.';
           byId('turn-count').textContent = 'Scripted browser check';
           byId('result-title').textContent = 'Browser check';
           byId('model').textContent = 'Scripted browser check';
+          byId('handoff-download').hidden = true;
         }""",
         evidence,
     )
@@ -72,16 +91,16 @@ def show_browser_check(page, output):
         raise RuntimeError("The browser-check dashboard differs from the recorded board.")
 
 
-def save_dashboard(page, output):
+def save_dashboard(page, output, live):
     page.screenshot(path=output / "board.png", full_page=True)
     css = (APP_DIR / "app.css").read_text(encoding="utf-8")
     logo = "data:image/png;base64," + b64encode((APP_DIR / "tws-logo.png").read_bytes()).decode("ascii")
     report = output / "release-handoff.md"
-    handoff = "data:text/markdown;base64," + b64encode(report.read_bytes()).decode("ascii") if report.is_file() else ""
+    handoff = "data:text/markdown;base64," + b64encode(report.read_bytes()).decode("ascii") if live else ""
     snapshot = page.evaluate(
         """({css, logo, handoff}) => {
           const snapshot = document.documentElement.cloneNode(true);
-          for (const element of snapshot.querySelectorAll('script, link, button, .form-footer, .presets')) {
+          for (const element of snapshot.querySelectorAll('script, link, button, dialog, .form-footer, .presets')) {
             element.remove();
           }
           const style = document.createElement('style');
@@ -112,14 +131,27 @@ def capture(output, model, live):
                 browser = playwright.chromium.launch()
                 try:
                     page = browser.new_page(viewport={"width": 1280, "height": 720}, reduced_motion="reduce")
+                    evidence = check_board(browser)
+                    write_json(output / "board-evidence.json", evidence)
                     page.goto(origin + "/#present")
                     expect(page.get_by_role("heading", name="Task-board Assistant")).to_be_visible()
                     expect(page.get_by_role("button", name="Presentation view")).to_have_attribute("aria-pressed", "true")
                     if live:
-                        exercise_agent(page, model, output)
+                        handoff = exercise_agent(page, model, GOAL)
+                        download_handoff(page, output, handoff["columns"])
+                        write_json(output / "agentic-run.json", handoff)
                     else:
-                        show_browser_check(page, output)
-                    save_dashboard(page, output)
+                        show_browser_check(page, evidence)
+                    save_dashboard(page, output, live)
+                    page.get_by_role("button", name="Beyond Containers").click()
+                    comparison = page.get_by_role("dialog", name="Beyond Containers")
+                    expect(comparison.get_by_role("columnheader", name="Docker Sandbox")).to_be_visible()
+                    comparison.screenshot(path=output / "beyond-containers.png")
+                    page.keyboard.press("Escape")
+                    if live:
+                        release = exercise_agent(page, model, ALTERNATE_GOAL)
+                        expect(page.locator("#handoff-download")).to_be_hidden()
+                        write_json(output / "agentic-release.json", release)
                 finally:
                     browser.close()
         finally:

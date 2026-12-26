@@ -40,7 +40,7 @@ h1, h2, h3, p { margin: 0; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: -.025em; }
 .brand img { flex: none; padding: 3px; border: 1px solid #70503f; border-radius: 8px; background: #271d18; }
 .brand-accent { color: var(--orange); }
-.top-actions { display: flex; align-items: center; gap: 12px; }
+.top-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .state {
   display: inline-flex;
   align-items: center;
@@ -162,6 +162,14 @@ dialog .column, dialog .empty-trace { min-height: 200px; }
 dialog .activity-scroll { max-height: 65dvh; }
 dialog .panel { --body-size: 21px; --small-size: 17px; --label-size: 19px; --title-size: 24px; }
 dialog .column li { font-size: var(--body-size); }
+.comparison form { padding: 0; }
+.comparison-intro { padding: 14px var(--pad) 0; color: var(--muted); }
+.comparison-scroll { margin: 14px var(--pad) var(--pad); overflow-x: auto; }
+.comparison table { border-collapse: collapse; min-width: 545px; width: 100%; font-size: var(--label-size); }
+.comparison th, .comparison td { padding: 12px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+.comparison thead { background: var(--surface); }
+.comparison th:last-child, .comparison td:last-child { background: #272118; }
+.comparison thead th:last-child { color: var(--orange); }
 .presentation { --body-size: 20px; --small-size: 16px; --label-size: 18px; --title-size: 23px; }
 .presentation .intro-description, .presentation .form-hint { display: none; }
 .presentation .intro { margin-bottom: 14px; }

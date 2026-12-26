@@ -1,50 +1,41 @@
-# Task-board Assistant
+# Beyond Containers: Exploring Docker Sandboxes for AI Agents
 
-Give an AI agent a goal in plain English and watch it work a browser board. An NVIDIA-hosted Nemotron model reads the board, chooses which task to add or move, and checks what actually changed. The app streams those actions as they happen. Docker injects the NVIDIA API key into requests outside the sandbox. The app sees a placeholder.
+Give a browser agent a release goal and watch it update a task board, verify both columns, and produce a Markdown handoff. The demo uses NVIDIA Nemotron for decisions and Playwright for browser actions. Docker Sandboxes controls which files, credentials, and network destinations the agent can use.
 
-## Run the live demo
+![Presentation view with the completed task board, seven browser and handoff actions, and the report download](docs/dashboard.png)
 
-1. Install [Docker Sandboxes](https://docs.docker.com/sandboxes-cli/install/) and run `sbx login`.
-2. Put `NVIDIA_API_KEY=...` into a host-side `.env` in the project or its parent directory. You can also export the variable or set `NVIDIA_ENV_FILE` to an explicit file.
-3. Start the app.
+## Run the demo
+
+1. Install `sbx` and run `sbx login`. Follow Docker's setup instructions for your OS. [Docker Sandboxes installation](https://docs.docker.com/sandboxes-cli/install/)
+2. Set `NVIDIA_API_KEY` in a local `.env` in this repo or its parent folder, or export it in your shell. The launcher also accepts a path in `NVIDIA_ENV_FILE`.
+3. Start the app and open [Presentation view](http://127.0.0.1:8090/#present).
 
    ```bash
    bash scripts/run-taskboard.sh --app
    ```
 
-4. Open [Task Board Agent](http://127.0.0.1:8090/) and click **Run agent**. Installation on a fresh sandbox may take a few minutes. Press Ctrl+C in the launcher terminal to stop and clean up.
+Wait for the URL in the terminal before opening the page. The first launch provisions the browser and can take a few minutes. Press Ctrl+C in the launcher terminal to stop and remove the demo sandbox.
 
-The default model is `nvidia/nemotron-3.5-super-vl-120b-a12b`. Set `NVIDIA_MODEL` if you want another NVIDIA-hosted model that supports tool calls. Prompts and tool results are sent to NVIDIA for inference. [NVIDIA API reference](https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b/apireference)
+## Present it in three minutes
 
-Try the default goal, then replace it with **Add “Check release logs” and leave it in To do**. Every run starts with a fresh board. Follow the on-screen trace. After the default goal completes, select **Download release handoff (.md)** to save the agent's report. Use **Presentation view** to enlarge the controls, board, and action text for screen sharing. Use **Expand** for a single-panel view, and press Escape to return.
+| Time | What to show | What to say |
+| --- | --- | --- |
+| 0:00 | Open **Beyond Containers** in the app header. | “A container packages and isolates a process. This sandbox gives the agent a separate Linux VM and a place to set rules for the task.” |
+| 0:45 | Close the comparison and click **Run agent**. | “The model sees the board and decides which tools to call. Watch it read the board, add cards, and verify the result.” |
+| 1:45 | Click **Download release handoff** and open the Markdown file. | “The agent produced a checklist from the board it just verified. A completed card records board status. The demo doesn't run a deployment smoke test.” |
+| 2:15 | Open the GitHub run's `workspace-check.txt` and `network-log.txt`. | “The shared board was readable and the host-only file was outside the mount. The policy log shows Docker denying the test request to `example.org`.” |
 
-| Step | What students can see |
-| --- | --- |
-| Observe | The model calls `read_board`. Playwright reads the current columns in Chromium. |
-| Decide | The model sees the current board and selects `add_task` or `set_done` with arguments. |
-| Act | The Python tool clicks or types in Chromium and returns the resulting columns. |
-| Verify | The model reads the board again and reports the result. The loop requires a fresh read after each batch of changes before it will accept a final answer. |
-| Deliver | When asked, the model calls `create_handoff`. The app generates a Markdown checklist from the verified board and displays a download link. |
+![On-screen comparison of a standard Docker container and a Docker Sandbox](docs/beyond-containers.png)
 
-## What Docker Sandboxes controls
+For a second run, select **Check release logs**. It starts with a fresh board and asks for a different outcome. Keep a downloaded artifact handy if the network is slow during the talk.
 
-```mermaid
-flowchart LR
-    Student["Student's browser"] -->|Local port| App
-    subgraph VM["Docker Sandbox"]
-        App["Python app and tool loop"] -->|Three board tools| Chromium["Offline Chromium"]
-    end
-    App -->|Request with placeholder| Proxy["Docker credential proxy"]
-    Proxy -->|HTTPS with NVIDIA credential| Model["NVIDIA-hosted Nemotron"]
-    Key["Host-side NVIDIA key"] --> Proxy
-```
+## What the sandbox adds
 
-- The sandbox mounts a fresh staging folder with the code, dependency lock, and demo board. The Git checkout and dummy key stay outside the mount. The launcher confirms from inside the VM that the key path is absent. It disables shared skills and MCP servers and clears the host SSH agent variable.
-- The launcher pins the shell kit by digest, uses a versioned browser kit, and installs Python dependencies with hashes. It revokes the temporary registry permissions and denies the two registry hosts before the demo runs.
-- Chromium runs offline. The Python app has a sandbox-scoped HTTPS rule for `integrate.api.nvidia.com:443`. Docker binds the key to that hostname and the `Authorization` header. The launcher registers the secret over stdin and removes the mapping when it exits. The launcher publishes the app on host loopback. The model can use the board tools and create a Markdown handoff from the verified board. [Docker custom secrets](https://docs.docker.com/sandboxes-cli/configuration/credentials/custom-secrets/)
-- Use the integration check below to show Docker denying the sample destination `example.org` and recording the decision. The denial test covers that specific host.
+A standard Linux container shares the Docker host's Linux kernel. With Docker Desktop, that kernel is already in a Linux VM. A local Docker Sandbox gives **each sandbox** its own Linux kernel and Docker Engine. Both setups can use narrow mounts, network controls, and an external credential proxy. The comparison shows where those controls are configured for this lab. [Docker containers](https://docs.docker.com/learn/content/what-is-a-container/) · [Docker Sandbox isolation](https://docs.docker.com/sandboxes/security/isolation/)
 
-## Check locally and in GitHub Actions
+The launcher shares a temporary project directory and keeps the host key outside it. The app sends a placeholder to NVIDIA. Docker's host proxy substitutes the actual key for matching requests to `integrate.api.nvidia.com`. The Python app makes the inference request while Chromium works offline on a practice board. The model receives the goal and tool results, and the demo tests a specific outbound deny rule. [Docker custom secrets](https://docs.docker.com/sandboxes-cli/configuration/credentials/custom-secrets/) · [NVIDIA model API](https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b/apireference)
+
+## Run the checks
 
 ```bash
 python3 -m unittest discover -s tests -v
@@ -52,16 +43,28 @@ bash scripts/run-taskboard.sh --check
 bash scripts/run-taskboard.sh --agentic-check
 ```
 
-`--check` runs a repeatable browser test from the checked-in JSON plan and verifies the sandbox boundary. `--agentic-check` also runs both demo goals against the real model and asserts the final columns. It needs the same NVIDIA credential setup as the app. Both commands clean up the sandbox and save their evidence in `artifacts/`.
+`--check` runs a scripted browser check without an NVIDIA key. It checks the final board, that repeating the plan makes no changes, and that the file and network boundaries behave as expected. `--agentic-check` also runs both goals through the live dashboard and checks the downloaded handoff against the verified board.
 
-Pushes and pull requests run Python checks on GitHub-hosted Ubuntu. For the sandbox job, use **Actions → Task-board Assistant → Run workflow** on the default branch. Both jobs use GitHub-hosted runners. The sandbox job validates KVM by creating a VM before it installs `sbx`. GitHub's hosted runner fleet can change, so the workflow fails with a diagnostic if the assigned runner cannot create a KVM VM. [GitHub-hosted runner capabilities](https://docs.github.com/en/actions/concepts/runners/github-hosted-runners) · [Docker Sandbox installation](https://docs.docker.com/sandboxes-cli/install/)
+For GitHub Actions, go to **Actions → Task-board Assistant → Run workflow** on `main` and turn on `agentic` for the live model tests. The workflow uses GitHub-hosted Ubuntu, checks KVM availability, and installs `sbx`. Pushes and pull requests run the Python checks. [GitHub-hosted runner capabilities](https://docs.github.com/en/actions/concepts/runners/github-hosted-runners) · [Docker sign-in for CI](https://docs.docker.com/sandboxes-cli/workflows/automation/)
 
-In **Settings → Secrets and variables → Actions**, configure:
+| Actions setting | Where it goes |
+| --- | --- |
+| `DOCKER_USERNAME` | Variable or secret containing your Docker ID |
+| `DOCKER_PAT` | Secret with a Docker token that has at least Read scope |
+| `NVIDIA_API_KEY` | Secret used when `agentic` is enabled |
 
-| Setting | Where | Purpose |
-| --- | --- | --- |
-| `DOCKER_USERNAME` | Variable or secret | Docker ID used to sign in to Docker Sandboxes |
-| `DOCKER_PAT` | Secret | Docker personal access token with at least Read scope for headless sign-in |
-| `NVIDIA_API_KEY` | Secret | NVIDIA inference credential when the live model input is selected |
+Download **task-board-evidence** from the completed run. Open `task-board.html` offline, or use `board.png` and `beyond-containers.png` as slides. Live runs include `release-handoff.md` and two JSON tool traces. Local runs write the same evidence under `artifacts/`.
 
-The launcher passes the NVIDIA key to Docker’s host-side credential proxy. The published artifact contains the current presentation dashboard as a standalone HTML snapshot (`task-board.html`) and a screenshot (`board.png`), plus the sandbox checks. With the live model input, the screenshot captures the handoff goal executed through the UI, `release-handoff.md` is the file downloaded from the dashboard, and `agentic-run.json` and `agentic-release.json` contain the real model's tool calls and final boards. With the input off, the dashboard shows results from the scripted browser check. The workflow uses read-only repository permissions and disables checkout credential persistence. [Docker headless sign-in](https://docs.docker.com/sandboxes-cli/workflows/automation/)
+## Handover
+
+| To change | Start here |
+| --- | --- |
+| Demo goals, task tools, or report | [agentic.py](agentic.py) |
+| Dashboard or on-screen comparison | [app.html](app.html), [app.js](app.js), and [app.css](app.css) |
+| Test a release or refresh the screenshots | [capture_dashboard.py](capture_dashboard.py) and the launcher |
+| Workspace, credentials, and network rules | [scripts/run-taskboard.sh](scripts/run-taskboard.sh) |
+| GitHub runner setup | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
+
+To refresh the screenshots, run `--agentic-check` and copy `artifacts/board.png` to `docs/dashboard.png` and `artifacts/beyond-containers.png` to `docs/beyond-containers.png`.
+
+If port 8090 is busy, set `TASKBOARD_PORT=8091` and open the printed URL. If the model returns 401 or 403, check your NVIDIA key and model access. If GitHub reports missing KVM, the assigned runner could not start the sandbox VM. Use the saved artifact for the talk and rerun the workflow later.

@@ -18,6 +18,7 @@
   </a>
   <div class="top-actions">
     <span class="state" id="state" data-state="idle" role="status">Ready</span>
+    <button class="expand" id="comparison-toggle" type="button" aria-haspopup="dialog">Beyond Containers</button>
     <button class="presentation-toggle" id="presentation-toggle" type="button" aria-pressed="false">Presentation view</button>
   </div>
 </header>
@@ -44,10 +45,10 @@
         </div>
         <form id="goal-form">
           <label class="visually-hidden" for="goal">What should the agent do?</label>
-          <textarea id="goal" maxlength="1000" required spellcheck="false">Add "Review staging logs", "Run the smoke check", and "Draft the handoff". Mark only "Run the smoke check" done. Verify the board and create a release handoff Markdown file.</textarea>
+          <textarea id="goal" maxlength="1000" required spellcheck="false">{{GOAL}}</textarea>
           <div class="presets" aria-label="Example goals">
             <button class="preset" type="button" data-example="handoff">Release handoff</button>
-            <button class="preset" type="button" data-example="logs">Check release logs</button>
+            <button class="preset" type="button" data-example="logs" data-goal="{{ALTERNATE_GOAL}}">Check release logs</button>
           </div>
           <div class="form-footer">
             <button id="run" class="run" type="submit"><span class="run-glyph" aria-hidden="true">▶</span><span id="run-label">Run agent</span></button>
@@ -92,6 +93,24 @@
       </section>
     </div>
 </main>
+<dialog id="comparison" class="comparison" aria-labelledby="comparison-title">
+  <div class="panel-head">
+    <h2 id="comparison-title">Beyond Containers</h2>
+    <form method="dialog"><button class="expand" autofocus>Close</button></form>
+  </div>
+  <p class="comparison-intro">Same agent. Two ways to run it.</p>
+  <div class="comparison-scroll" tabindex="0" role="region" aria-label="Container and sandbox comparison">
+    <table>
+      <thead><tr><th scope="col">Control</th><th scope="col">Standard Docker container</th><th scope="col">Docker Sandbox</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Isolation</th><td>Shares the Docker host’s Linux kernel.</td><td>Runs in a microVM with its own Linux kernel and Docker Engine.</td></tr>
+        <tr><th scope="row">Files</th><td>You select which directories to mount.</td><td>We share a small workspace and verify the host-only file is outside it.</td></tr>
+        <tr><th scope="row">API key</th><td>To keep the key outside, configure an external credential proxy.</td><td>Docker’s host proxy adds the key to matching NVIDIA requests.</td></tr>
+        <tr><th scope="row">Network</th><td>Set egress policy with your network or proxy configuration.</td><td>We block a demo host with an <code>sbx</code> rule and inspect the denial log.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</dialog>
 <dialog id="focus-window" aria-label="Expanded workspace panel"></dialog>
 </body>
 </html>

@@ -55,8 +55,8 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 mkdir -p "$workspace/board" "$scratch/host-only" "$scratch/evidence"
-cp "$root/"{agent.py,agentic.py,capture_dashboard.py,app.py,app.html,app.css,app.js,tws-logo.png,requirements.txt} "$workspace/"
-cp "$root/board/"{index.html,task-plan.json} "$workspace/board/"
+cp "$root/"{agentic.py,capture_dashboard.py,app.py,app.html,app.css,app.js,tws-logo.png,requirements.txt} "$workspace/"
+cp "$root/board/index.html" "$workspace/board/"
 host_fixture="$scratch/host-only/fake-key.txt"
 (umask 077; printf '%s\n' 'DUMMY-KEY-FOR-THE-TRAINING-LAB' > "$host_fixture")
 test -s "$host_fixture"
@@ -70,9 +70,9 @@ sbx --no-input run --detach --name "$sandbox_name" --cpus 2 --memory 2g \
 
 sbx exec "$sandbox_name" uname -s | tee "$scratch/evidence/kernel.txt"
 grep -qx Linux "$scratch/evidence/kernel.txt"
-sbx exec "$sandbox_name" test -r board/task-plan.json
+sbx exec "$sandbox_name" test -r board/index.html
 sbx exec "$sandbox_name" test ! -e "$host_fixture"
-printf '%s\n' 'Shared task plan: readable' 'Host-only dummy key: outside the workspace' \
+printf '%s\n' 'Shared board: readable' 'Host-only dummy key: outside the workspace' \
   | tee "$scratch/evidence/workspace-check.txt"
 
 # Only Python dependency installation reaches these registries.
@@ -114,17 +114,12 @@ if [[ "$mode" == --app ]]; then
   exit
 fi
 
-# Python follows the kit's PLAYWRIGHT_BROWSERS_PATH from its login profile.
-# Playwright puts Chromium in an offline context before the task starts.
-sbx exec "$sandbox_name" bash -lc 'exec /tmp/taskboard-venv/bin/python agent.py'
+# The login shell loads the kit's Chromium path.
 if [[ "$mode" == --agentic-check ]]; then
   sbx exec "$sandbox_name" bash -lc '
-    set -e
     export TASKBOARD_NVIDIA_TOKEN="$1"
-    /tmp/taskboard-venv/bin/python capture_dashboard.py --model "$2" --output artifacts --live
-    /tmp/taskboard-venv/bin/python agentic.py --model "$2" --verify-demo release --output artifacts/agentic-release.json
+    exec /tmp/taskboard-venv/bin/python capture_dashboard.py --model "$2" --output artifacts --live
   ' agentic "$placeholder" "$model"
-  cp "$workspace/artifacts/"{agentic-run.json,agentic-release.json,release-handoff.md} "$scratch/evidence/"
 else
   sbx exec "$sandbox_name" bash -lc 'exec /tmp/taskboard-venv/bin/python capture_dashboard.py --output artifacts'
 fi
@@ -137,12 +132,13 @@ grep -Eqi 'example[.]org:443.*(deny|denied|block)' "$scratch/evidence/network-lo
 printf '%s\n' 'PASS: Docker recorded the sandbox-scoped network denial.'
 
 mkdir -p "$artifact_dir"
-for file in task-board.html board.png board-evidence.json; do
+files=(task-board.html board.png beyond-containers.png board-evidence.json)
+if [[ "$mode" == --agentic-check ]]; then
+  files+=(agentic-run.json agentic-release.json release-handoff.md)
+fi
+for file in "${files[@]}"; do
   test -s "$workspace/artifacts/$file"
   cp "$workspace/artifacts/$file" "$artifact_dir/$file"
 done
 cp "$scratch/evidence/"*.txt "$artifact_dir/"
-if [[ "$mode" == --agentic-check ]]; then
-  cp "$scratch/evidence/"{agentic-run.json,agentic-release.json,release-handoff.md} "$artifact_dir/"
-fi
 printf 'Evidence saved to %s\n' "$artifact_dir"
