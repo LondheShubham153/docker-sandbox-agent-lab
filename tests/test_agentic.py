@@ -17,6 +17,7 @@ class AgentLoopTests(unittest.TestCase):
         replies = iter([
             tool_reply("add_task", title=task),
             tool_reply("read_board"),
+            {"content": "Added even though the tool was blocked"},
             tool_reply("add_task", title=task),
             {"content": "Finished too early"},
             tool_reply("read_board"),

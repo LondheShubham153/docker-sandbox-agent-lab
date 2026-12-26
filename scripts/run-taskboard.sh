@@ -97,9 +97,11 @@ fi
 sbx exec "$sandbox_name" bash -lc 'exec /tmp/taskboard-venv/bin/python agent.py'
 if [[ "$mode" == --agentic-check ]]; then
   sbx exec "$sandbox_name" bash -lc '
-    exec /tmp/taskboard-venv/bin/python agentic.py --endpoint "$1" --verify-demo --output artifacts/agentic-run.json
+    set -e
+    /tmp/taskboard-venv/bin/python agentic.py --endpoint "$1" --verify-demo handoff --output artifacts/agentic-run.json
+    /tmp/taskboard-venv/bin/python agentic.py --endpoint "$1" --verify-demo release --output artifacts/agentic-release.json
   ' agentic "$model_endpoint"
-  cp "$workspace/artifacts/agentic-run.json" "$scratch/evidence/"
+  cp "$workspace/artifacts/"agentic-{run,release}.json "$scratch/evidence/"
 fi
 if sbx exec "$sandbox_name" curl -fsS --max-time 12 -o /dev/null https://example.org; then
   echo "The denied destination unexpectedly responded." >&2
@@ -116,6 +118,6 @@ for file in task-board.html board.png board-evidence.json; do
 done
 cp "$scratch/evidence/"*.txt "$artifact_dir/"
 if [[ "$mode" == --agentic-check ]]; then
-  cp "$scratch/evidence/agentic-run.json" "$artifact_dir/"
+  cp "$scratch/evidence/"agentic-{run,release}.json "$artifact_dir/"
 fi
 printf 'Evidence saved to %s\n' "$artifact_dir"

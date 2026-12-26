@@ -9,6 +9,7 @@ from agent import BOARD, read_columns
 
 MODEL = "ai/qwen3:4b-instruct-2507-q4_K_M"
 DEFAULT_URL = "http://127.0.0.1:12434/engines/v1/chat/completions"
+ALTERNATE_GOAL = 'Add "Check release logs" and leave it in To do.'
 GOAL = (
     'Add "Review staging logs", "Run the smoke check", and "Draft the handoff". '
     'Mark only "Run the smoke check" done and verify the board.'
@@ -98,17 +99,26 @@ def run_loop(goal, ask, call, emit):
     messages = [{"role": "system", "content": PROMPT}, {"role": "user", "content": goal}]
     verified = False
     observed = False
+    pending = []
     for turn in range(1, MAX_TURNS + 1):
         emit({"type": "turn", "number": turn})
         reply = ask(messages)
         calls = reply.get("tool_calls") or []
         if not calls:
             answer = (reply.get("content") or "").strip()
-            if verified and answer:
+            if verified and not pending and answer:
                 emit({"type": "done", "message": answer})
                 return
             messages.append({"role": "assistant", "content": answer})
-            messages.append({"role": "user", "content": "Call read_board to verify before finishing."})
+            if pending and observed:
+                instruction = (
+                    "These tool requests were blocked and had no effect. "
+                    "Retry them now that you have read the board: "
+                    + json.dumps([{"tool": name, "arguments": args} for name, args in pending])
+                )
+            else:
+                instruction = "Call read_board to verify before finishing."
+            messages.append({"role": "user", "content": instruction})
             continue
 
         messages.append({"role": "assistant", "content": reply.get("content"), "tool_calls": calls})
@@ -119,8 +129,11 @@ def run_loop(goal, ask, call, emit):
             try:
                 args = json.loads(tool["arguments"])
                 if not observed and name != "read_board":
+                    if name in {"add_task", "set_done"} and isinstance(args, dict):
+                        pending.append((name, args))
                     raise ValueError("Read the board before making changes.")
                 result = call(name, args)
+                pending = [item for item in pending if item != (name, args)]
                 if name == "read_board":
                     observed = verified = True
                 elif result["changed"]:
@@ -162,17 +175,20 @@ def main():
     parser.add_argument("--endpoint", default=DEFAULT_URL)
     parser.add_argument("--model", default=MODEL)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--verify-demo", action="store_true")
+    parser.add_argument("--verify-demo", choices=("handoff", "release"))
     args = parser.parse_args()
     events = []
     try:
-        columns = run_browser(args.goal, args.endpoint, args.model, events.append)
+        goal = ALTERNATE_GOAL if args.verify_demo == "release" else args.goal
+        columns = run_browser(goal, args.endpoint, args.model, events.append)
         if args.verify_demo:
-            expected = {"todo": ["Draft the handoff", "Review staging logs"], "done": ["Run the smoke check"]}
+            expected = {"todo": ["Check release logs"], "done": []}
+            if args.verify_demo == "handoff":
+                expected = {"todo": ["Draft the handoff", "Review staging logs"], "done": ["Run the smoke check"]}
             if {key: sorted(value) for key, value in columns.items()} != expected:
                 raise RuntimeError("The model reached a different board state than the demo goal requests.")
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(json.dumps({"model": args.model, "goal": args.goal, "events": events,
+        args.output.write_text(json.dumps({"model": args.model, "goal": goal, "events": events,
                                           "columns": columns}, indent=2) + "\n")
         print(f"Verified model-driven browser run with {len(events)} events. Trace: {args.output}")
     except (OSError, RuntimeError) as exc:
