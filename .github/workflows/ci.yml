@@ -31,14 +31,48 @@ jobs:
     name: Browser inside Docker Sandboxes
     if: github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     needs: unit
-    runs-on: [self-hosted, sbx-demo]
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Check Docker Sandboxes
-        run: sbx version && sbx daemon status
+      - name: Verify hardware virtualization
+        run: |
+          if [[ ! -c /dev/kvm ]]; then
+            echo "::error::This GitHub-hosted runner did not expose /dev/kvm. Local Docker Sandboxes requires KVM."
+            exit 1
+          fi
+          sudo chown "$(id -u)" /dev/kvm
+          python3 - <<'PYTHON'
+          import fcntl
+          import os
+
+          with open("/dev/kvm", "r+b", buffering=0) as kvm:
+              if fcntl.ioctl(kvm, 0xAE00) != 12:  # KVM_GET_API_VERSION
+                  raise SystemExit("Unsupported KVM API version")
+              os.close(fcntl.ioctl(kvm, 0xAE01, 0))  # KVM_CREATE_VM
+          print("Created a KVM VM on the GitHub-hosted runner.")
+          PYTHON
+      - name: Install Docker Sandboxes
+        run: |
+          curl -fsSL --retry 3 https://get.docker.com -o "$RUNNER_TEMP/docker-repo.sh"
+          sudo env REPO_ONLY=1 sh "$RUNNER_TEMP/docker-repo.sh"
+          sudo apt-get install -y docker-sbx
+          sbx version
+      - name: Sign in and initialize sandbox policy
+        env:
+          DOCKER_USERNAME: ${{ vars.DOCKER_USERNAME }}
+          DOCKER_PAT: ${{ secrets.DOCKER_PAT }}
+        run: |
+          if [[ -z "$DOCKER_USERNAME" || -z "$DOCKER_PAT" ]]; then
+            echo "::error::Configure the DOCKER_USERNAME Actions variable and a read-scope DOCKER_PAT Actions secret for headless sbx login."
+            exit 1
+          fi
+          printf '%s' "$DOCKER_PAT" | sbx --no-input login --username "$DOCKER_USERNAME" --password-stdin
+          unset DOCKER_PAT
+          sbx --no-input policy init balanced
+          sbx daemon status
       - name: Run the task-board assistant and verify its boundary
         env:
           MODEL_CHECK: ${{ inputs.agentic }}

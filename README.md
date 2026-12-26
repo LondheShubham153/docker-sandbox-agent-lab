@@ -53,6 +53,14 @@ bash scripts/run-taskboard.sh --agentic-check
 
 `--check` runs a repeatable browser test from the checked-in JSON plan and verifies the sandbox boundary. `--agentic-check` also runs both demo goals against the real model and asserts the final columns. It needs the same NVIDIA credential setup as the app. Both commands clean up the sandbox and save their evidence in `artifacts/`.
 
-Pushes and pull requests run Python checks on hosted Ubuntu. For the sandbox job, use **Actions → Task-board Assistant → Run workflow** on the default branch. Select the live model input to include the NVIDIA runs. For this mode, set the GitHub Actions secret `NVIDIA_API_KEY` or configure the trusted runner with a host-side `NVIDIA_ENV_FILE`. The key is read by the launcher and passed directly to Docker’s host-side credential store. The uploaded artifact contains the board snapshot, screenshot, and sandbox checks. The live model option adds `agentic-run.json` and `agentic-release.json` with the model's tool calls and the final boards.
+Pushes and pull requests run Python checks on GitHub-hosted Ubuntu. For the sandbox job, use **Actions → Task-board Assistant → Run workflow** on the default branch. Both jobs use GitHub-hosted runners. The sandbox job validates KVM by creating a VM before it installs `sbx`. GitHub's hosted runner fleet can change, so the workflow fails with a diagnostic if the assigned runner cannot create a KVM VM. [GitHub-hosted runner capabilities](https://docs.github.com/en/actions/concepts/runners/github-hosted-runners) · [Docker Sandbox installation](https://docs.docker.com/sandboxes-cli/install/)
 
-Use a repository-scoped ephemeral runner labelled `sbx-demo` on a supported host with `sbx` installed and signed in. On Linux, configure KVM access. Keep the repository private when using a personal runner. The self-hosted job runs only on manual dispatch from the default branch. The workflow uses read-only repository permissions and disables checkout credential persistence. [Docker's CI guide](https://docs.docker.com/sandboxes-cli/workflows/automation/) · [GitHub's ephemeral runner guidance](https://docs.github.com/en/actions/reference/runners/self-hosted-runners#ephemeral-runners-for-autoscaling)
+In **Settings → Secrets and variables → Actions**, configure:
+
+| Setting | Where | Purpose |
+| --- | --- | --- |
+| `DOCKER_USERNAME` | Variable | Docker ID used to sign in to Docker Sandboxes |
+| `DOCKER_PAT` | Secret | Docker personal access token with at least Read scope for headless sign-in |
+| `NVIDIA_API_KEY` | Secret | NVIDIA inference credential when the live model input is selected |
+
+The launcher passes the NVIDIA key to Docker’s host-side credential proxy. The published artifact contains the board snapshot, screenshot, and sandbox checks. Selecting the live model input also adds `agentic-run.json` and `agentic-release.json` with the model's tool calls and the final boards. The workflow uses read-only repository permissions and disables checkout credential persistence. [Docker headless sign-in](https://docs.docker.com/sandboxes-cli/workflows/automation/)
