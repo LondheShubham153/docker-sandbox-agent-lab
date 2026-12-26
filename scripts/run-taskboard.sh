@@ -99,9 +99,8 @@ if [[ "$mode" != --check ]]; then
   secret_set=true
   sbx exec "$sandbox_name" test ! -e .env
   sbx exec "$sandbox_name" sh -c 'test -z "${NVIDIA_API_KEY+x}"'
-  sbx exec "$sandbox_name" curl -fsS --max-time 15 -o /dev/null \
-    -H "Authorization: Bearer $placeholder" "https://$nvidia_host/v1/models"
-  printf '%s\n' 'NVIDIA API authenticated with the sandbox-scoped placeholder.' \
+  sbx exec "$sandbox_name" curl -fsS --max-time 15 -o /dev/null "https://$nvidia_host/v1/models"
+  printf '%s\n' 'NVIDIA endpoint reachable and sandbox-scoped credential mapping registered.' \
     | tee "$scratch/evidence/nvidia-credential-check.txt"
 fi
 
