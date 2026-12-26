@@ -10,7 +10,7 @@ from threading import Thread
 
 from playwright.sync_api import expect, sync_playwright
 
-from agentic import GOAL, MODEL, verify_demo_columns
+from agentic import GOAL, MODEL, render_handoff, verify_demo_columns
 from app import APP_DIR, make_handler
 
 
@@ -34,6 +34,14 @@ def exercise_agent(page, model, output):
         raise RuntimeError("The dashboard did not complete a run with the configured model.")
     if page.locator("#trace li").count() != sum(event["type"] == "tool" for event in events):
         raise RuntimeError("The dashboard did not display every tool event.")
+    with page.expect_download() as result:
+        page.get_by_role("link", name="Download release handoff (.md)", exact=True).click()
+    download = result.value
+    if download.suggested_filename != "release-handoff.md":
+        raise RuntimeError("The dashboard downloaded an unexpected report filename.")
+    download.save_as(output / download.suggested_filename)
+    if (output / download.suggested_filename).read_text(encoding="utf-8") != render_handoff(columns):
+        raise RuntimeError("The downloaded handoff does not match the verified final board.")
     (output / "agentic-run.json").write_text(
         json.dumps({"model": model, "goal": GOAL, "events": events[1:], "columns": columns}, indent=2) + "\n",
         encoding="utf-8",
@@ -68,8 +76,10 @@ def save_dashboard(page, output):
     page.screenshot(path=output / "board.png", full_page=True)
     css = (APP_DIR / "app.css").read_text(encoding="utf-8")
     logo = "data:image/png;base64," + b64encode((APP_DIR / "tws-logo.png").read_bytes()).decode("ascii")
+    report = output / "release-handoff.md"
+    handoff = "data:text/markdown;base64," + b64encode(report.read_bytes()).decode("ascii") if report.is_file() else ""
     snapshot = page.evaluate(
-        """({css, logo}) => {
+        """({css, logo, handoff}) => {
           const snapshot = document.documentElement.cloneNode(true);
           for (const element of snapshot.querySelectorAll('script, link, button, .form-footer, .presets')) {
             element.remove();
@@ -79,12 +89,13 @@ def save_dashboard(page, output):
           snapshot.querySelector('head').append(style);
           snapshot.querySelector('.brand img').src = logo;
           snapshot.querySelector('.brand').href = '#main';
+          if (handoff) snapshot.querySelector('#handoff-download').href = handoff;
           snapshot.querySelector('#goal').textContent = document.querySelector('#goal').value;
           snapshot.querySelector('#goal').readOnly = true;
           snapshot.querySelector('#state').textContent = 'Saved run';
           return '<!doctype html>\\n' + snapshot.outerHTML;
         }""",
-        {"css": css, "logo": logo},
+        {"css": css, "logo": logo, "handoff": handoff},
     )
     (output / "task-board.html").write_text(snapshot, encoding="utf-8")
 

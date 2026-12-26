@@ -16,7 +16,7 @@ Give an AI agent a goal in plain English and watch it work a browser board. An N
 
 The default model is `nvidia/nemotron-3.5-super-vl-120b-a12b`. Set `NVIDIA_MODEL` if you want another NVIDIA-hosted model that supports tool calls. Prompts and tool results are sent to NVIDIA for inference. [NVIDIA API reference](https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b/apireference)
 
-Try the default goal, then replace it with **Add “Check release logs” and leave it in To do**. Every run starts with a fresh board. Follow the same four steps in the on-screen trace. Use **Presentation view** to enlarge the controls, board, and action text for screen sharing. Use **Expand** for a single-panel view, and press Escape to return.
+Try the default goal, then replace it with **Add “Check release logs” and leave it in To do**. Every run starts with a fresh board. Follow the on-screen trace. After the default goal completes, select **Download release handoff (.md)** to save the agent's report. Use **Presentation view** to enlarge the controls, board, and action text for screen sharing. Use **Expand** for a single-panel view, and press Escape to return.
 
 | Step | What students can see |
 | --- | --- |
@@ -24,6 +24,7 @@ Try the default goal, then replace it with **Add “Check release logs” and le
 | Decide | The model sees the current board and selects `add_task` or `set_done` with arguments. |
 | Act | The Python tool clicks or types in Chromium and returns the resulting columns. |
 | Verify | The model reads the board again and reports the result. The loop requires a fresh read after each batch of changes before it will accept a final answer. |
+| Deliver | When asked, the model calls `create_handoff`. The app generates a Markdown checklist from the verified board and displays a download link. |
 
 ## What Docker Sandboxes controls
 
@@ -40,7 +41,7 @@ flowchart LR
 
 - The sandbox mounts a fresh staging folder with the code, dependency lock, and demo board. The Git checkout and dummy key stay outside the mount. The launcher confirms from inside the VM that the key path is absent. It disables shared skills and MCP servers and clears the host SSH agent variable.
 - The launcher pins the shell kit by digest, uses a versioned browser kit, and installs Python dependencies with hashes. It revokes the temporary registry permissions and denies the two registry hosts before the demo runs.
-- Chromium runs offline. The Python app has a sandbox-scoped HTTPS rule for `integrate.api.nvidia.com:443`. Docker binds the key to that hostname and the `Authorization` header. The launcher registers the secret over stdin and removes the mapping when it exits. The launcher publishes the app on host loopback. The model can choose only the three listed board tools. [Docker custom secrets](https://docs.docker.com/sandboxes-cli/configuration/credentials/custom-secrets/)
+- Chromium runs offline. The Python app has a sandbox-scoped HTTPS rule for `integrate.api.nvidia.com:443`. Docker binds the key to that hostname and the `Authorization` header. The launcher registers the secret over stdin and removes the mapping when it exits. The launcher publishes the app on host loopback. The model can use the board tools and create a Markdown handoff from the verified board. [Docker custom secrets](https://docs.docker.com/sandboxes-cli/configuration/credentials/custom-secrets/)
 - Use the integration check below to show Docker denying the sample destination `example.org` and recording the decision. The denial test covers that specific host.
 
 ## Check locally and in GitHub Actions
@@ -63,4 +64,4 @@ In **Settings → Secrets and variables → Actions**, configure:
 | `DOCKER_PAT` | Secret | Docker personal access token with at least Read scope for headless sign-in |
 | `NVIDIA_API_KEY` | Secret | NVIDIA inference credential when the live model input is selected |
 
-The launcher passes the NVIDIA key to Docker’s host-side credential proxy. The published artifact contains the current presentation dashboard as a standalone HTML snapshot (`task-board.html`) and a screenshot (`board.png`), plus the sandbox checks. With the live model input, the screenshot captures the handoff goal executed through the UI, and `agentic-run.json` and `agentic-release.json` contain the real model's tool calls and final boards. With the input off, the dashboard shows results from the scripted browser check. The workflow uses read-only repository permissions and disables checkout credential persistence. [Docker headless sign-in](https://docs.docker.com/sandboxes-cli/workflows/automation/)
+The launcher passes the NVIDIA key to Docker’s host-side credential proxy. The published artifact contains the current presentation dashboard as a standalone HTML snapshot (`task-board.html`) and a screenshot (`board.png`), plus the sandbox checks. With the live model input, the screenshot captures the handoff goal executed through the UI, `release-handoff.md` is the file downloaded from the dashboard, and `agentic-run.json` and `agentic-release.json` contain the real model's tool calls and final boards. With the input off, the dashboard shows results from the scripted browser check. The workflow uses read-only repository permissions and disables checkout credential persistence. [Docker headless sign-in](https://docs.docker.com/sandboxes-cli/workflows/automation/)

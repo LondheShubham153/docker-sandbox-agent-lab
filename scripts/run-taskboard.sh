@@ -124,7 +124,7 @@ if [[ "$mode" == --agentic-check ]]; then
     /tmp/taskboard-venv/bin/python capture_dashboard.py --model "$2" --output artifacts --live
     /tmp/taskboard-venv/bin/python agentic.py --model "$2" --verify-demo release --output artifacts/agentic-release.json
   ' agentic "$placeholder" "$model"
-  cp "$workspace/artifacts/"agentic-{run,release}.json "$scratch/evidence/"
+  cp "$workspace/artifacts/"{agentic-run.json,agentic-release.json,release-handoff.md} "$scratch/evidence/"
 else
   sbx exec "$sandbox_name" bash -lc 'exec /tmp/taskboard-venv/bin/python capture_dashboard.py --output artifacts'
 fi
@@ -143,6 +143,6 @@ for file in task-board.html board.png board-evidence.json; do
 done
 cp "$scratch/evidence/"*.txt "$artifact_dir/"
 if [[ "$mode" == --agentic-check ]]; then
-  cp "$scratch/evidence/"agentic-{run,release}.json "$artifact_dir/"
+  cp "$scratch/evidence/"{agentic-run.json,agentic-release.json,release-handoff.md} "$artifact_dir/"
 fi
 printf 'Evidence saved to %s\n' "$artifact_dir"

@@ -44,7 +44,7 @@
         </div>
         <form id="goal-form">
           <label class="visually-hidden" for="goal">What should the agent do?</label>
-          <textarea id="goal" maxlength="1000" required spellcheck="false">Add "Review staging logs", "Run the smoke check", and "Draft the handoff". Mark only "Run the smoke check" done and verify the board.</textarea>
+          <textarea id="goal" maxlength="1000" required spellcheck="false">Add "Review staging logs", "Run the smoke check", and "Draft the handoff". Mark only "Run the smoke check" done. Verify the board and create a release handoff Markdown file.</textarea>
           <div class="presets" aria-label="Example goals">
             <button class="preset" type="button" data-example="handoff">Release handoff</button>
             <button class="preset" type="button" data-example="logs">Check release logs</button>
@@ -87,6 +87,7 @@
         </div>
         <section class="result" id="result-panel" aria-labelledby="result-title" hidden>
           <h3 id="result-title">Agent summary</h3><p id="result" role="status"></p>
+          <a id="handoff-download" class="expand handoff-download" download="release-handoff.md" hidden>Download release handoff (.md)</a>
         </section>
       </section>
     </div>

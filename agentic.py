@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 from urllib import error, request
 
@@ -13,13 +14,15 @@ ENDPOINT = "https://integrate.api.nvidia.com/v1/chat/completions"
 ALTERNATE_GOAL = 'Add "Check release logs" and leave it in To do.'
 GOAL = (
     'Add "Review staging logs", "Run the smoke check", and "Draft the handoff". '
-    'Mark only "Run the smoke check" done and verify the board.'
+    'Mark only "Run the smoke check" done. Verify the board and create a release handoff Markdown file.'
 )
 PROMPT = (
     "You are a task-board agent. Use only the provided browser tools. "
     "First call read_board. Use the user's exact task titles. "
     "Use add_task to create missing tasks, and set_done only for existing tasks. "
-    "After edits, call read_board to verify. If the goal is already satisfied, "
+    "After edits, call read_board to verify. If the user requests a release handoff file, "
+    "call create_handoff after verification. Otherwise leave the report absent. "
+    "If the goal is already satisfied, "
     "or after verification, give a short final answer. Do not claim work you did not perform."
 )
 MAX_TURNS = 12
@@ -47,7 +50,24 @@ TOOLS = [
     function("set_done", "Change whether an existing task is complete.", {
         "title": {"type": "string"}, "done": {"type": "boolean"},
     }),
+    function("create_handoff", "Create a downloadable release-handoff.md from the verified board.", {}),
 ]
+
+
+def render_handoff(columns):
+    lines = [
+        "# Release handoff",
+        "",
+        "Task-board snapshot. Status reflects the board at the end of the run.",
+    ]
+    for column, heading, mark in (("todo", "To do", " "), ("done", "Done", "x")):
+        lines.extend(("", f"## {heading}", ""))
+        for title in columns[column]:
+            text = re.sub(r"([\\`*_\[\]<>])", r"\\\1", title)
+            lines.append(f"- [{mark}] {text}")
+        if not columns[column]:
+            lines.append("No tasks.")
+    return "\n".join(lines) + "\n"
 
 
 def ask_model(model, messages):
@@ -75,6 +95,12 @@ def use_tool(page, name, args):
         raise ValueError("Tool arguments must be an object.")
     if name == "read_board" and not args:
         return {"columns": read_columns(page), "changed": False}
+    if name == "create_handoff" and not args:
+        columns = read_columns(page)
+        return {
+            "columns": columns, "changed": False,
+            "artifact": {"name": "release-handoff.md", "content": render_handoff(columns)},
+        }
     if name not in {"add_task", "set_done"}:
         raise ValueError("That tool or argument set is not available.")
     fields = {"title"} if name == "add_task" else {"title", "done"}
@@ -108,6 +134,7 @@ def run_loop(goal, ask, call, emit):
     verified = False
     observed = False
     pending = []
+    handoff_created = False
     for turn in range(1, MAX_TURNS + 1):
         emit({"type": "turn", "number": turn})
         reply = ask(messages)
@@ -136,6 +163,10 @@ def run_loop(goal, ask, call, emit):
             args = {}
             try:
                 args = json.loads(tool["arguments"])
+                if name == "create_handoff" and not verified:
+                    if args == {}:
+                        pending.append((name, args))
+                    raise ValueError("Read the board after all edits before creating the handoff.")
                 if not observed and name != "read_board":
                     if name in {"add_task", "set_done"} and isinstance(args, dict):
                         pending.append((name, args))
@@ -144,8 +175,13 @@ def run_loop(goal, ask, call, emit):
                 pending = [item for item in pending if item != (name, args)]
                 if name == "read_board":
                     observed = verified = True
+                elif name == "create_handoff":
+                    handoff_created = True
                 elif result["changed"]:
                     verified = False
+                    if handoff_created:
+                        pending.append(("create_handoff", {}))
+                        handoff_created = False
             except (ValueError, TypeError) as exc:
                 result = {"error": str(exc)}
             emit({"type": "tool", "name": name, "arguments": args, **result})

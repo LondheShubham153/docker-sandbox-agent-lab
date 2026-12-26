@@ -8,6 +8,7 @@ const state = byId('state');
 const trace = byId('trace');
 const scroll = byId('activity-scroll');
 const result = byId('result');
+const handoff = byId('handoff-download');
 const focusWindow = byId('focus-window');
 const presentation = byId('presentation-toggle');
 const presets = [...form.querySelectorAll('[data-example]')];
@@ -19,8 +20,16 @@ const toolLabels = {
   read_board: 'Read board',
   add_task: 'Add task',
   set_done: 'Update task',
+  create_handoff: 'Create handoff',
 };
 let actionCount = 0;
+
+function clearHandoff() {
+  if (handoff.hasAttribute('href')) URL.revokeObjectURL(handoff.href);
+  handoff.removeAttribute('href');
+  handoff.hidden = true;
+}
+
 
 function setPresentation(active) {
   document.body.classList.toggle('presentation', active);
@@ -124,6 +133,8 @@ function showAction(event) {
   detail.className = 'entry-detail';
   if (event.error) {
     detail.textContent = [event.arguments?.title, event.error].filter(Boolean).join(' · ');
+  } else if (event.artifact) {
+    detail.textContent = event.artifact.name;
   } else if (event.name === 'read_board') {
     detail.textContent = `${event.columns.todo.length} to do · ${event.columns.done.length} done`;
   } else {
@@ -139,6 +150,12 @@ function showAction(event) {
   actionCount++;
   byId('step-count').textContent = `${actionCount} ${actionCount === 1 ? 'action' : 'actions'}`;
   if (event.columns) showBoard(event.columns);
+  if (event.changed) clearHandoff();
+  if (event.artifact) {
+    clearHandoff();
+    handoff.href = URL.createObjectURL(new Blob([event.artifact.content], {type: 'text/markdown;charset=utf-8'}));
+    handoff.hidden = false;
+  }
   if (follow) scroll.scrollTop = scroll.scrollHeight;
 }
 
@@ -215,6 +232,7 @@ form.addEventListener('submit', async (event) => {
   byId('turn-count').textContent = 'Opening board';
   byId('result-panel').hidden = true;
   result.textContent = '';
+  clearHandoff();
   actionCount = 0;
   showBoard({todo: [], done: []});
   try {

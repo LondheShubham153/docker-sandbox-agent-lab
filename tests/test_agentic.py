@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from agentic import MAX_TURNS, run_loop, use_tool
+from agentic import MAX_TURNS, render_handoff, run_loop, use_tool
 
 
 def tool_reply(name, **arguments):
@@ -42,6 +42,32 @@ class AgentLoopTests(unittest.TestCase):
         self.assertEqual(executed, ["read_board", "add_task", "read_board"])
         self.assertIn("Read the board", next(event["error"] for event in events if "error" in event))
         self.assertEqual(events[-1], {"type": "done", "message": "Check staging is in To do."})
+
+    def test_handoff_is_blocked_until_the_latest_board_is_verified(self):
+        task = "Smoke check"
+        replies = iter([
+            tool_reply("read_board"),
+            tool_reply("add_task", title=task),
+            tool_reply("create_handoff"),
+            tool_reply("read_board"),
+            tool_reply("create_handoff"),
+            {"content": "Handoff created."},
+        ])
+        columns = {"todo": [], "done": []}
+        events = []
+
+        def call(name, args):
+            if name == "add_task":
+                columns["todo"].append(args["title"])
+            result = {"columns": columns, "changed": name == "add_task"}
+            if name == "create_handoff":
+                result["artifact"] = {"name": "release-handoff.md", "content": render_handoff(columns)}
+            return result
+
+        run_loop("Prepare a handoff", lambda _: next(replies), call, events.append)
+        reports = [event for event in events if event.get("name") == "create_handoff"]
+        self.assertIn("after all edits", reports[0]["error"])
+        self.assertIn("- [ ] Smoke check", reports[1]["artifact"]["content"])
 
     def test_model_cannot_finish_without_an_observation(self):
         events = []
