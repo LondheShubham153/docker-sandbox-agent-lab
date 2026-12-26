@@ -83,6 +83,29 @@ jobs:
           else
             bash scripts/run-taskboard.sh --check
           fi
+      - name: Verify cleanup and scan the evidence before upload
+        env:
+          NVIDIA_API_KEY: ${{ inputs.agentic && secrets.NVIDIA_API_KEY || '' }}
+        run: |
+          sbx ls --json | python3 -c '
+          import json, sys
+          if any(item["name"].startswith("taskboard-") for item in json.load(sys.stdin)):
+              raise SystemExit("A task-board sandbox remained on the runner.")
+          '
+          printf '%s\n' 'PASS — No task-board sandbox remained on the hosted runner.' >> artifacts/verification.txt
+          python3 - <<'PYTHON'
+          import os
+          from pathlib import Path
+
+          key = os.environ["NVIDIA_API_KEY"].encode()
+          if key:
+              for path in Path("artifacts").rglob("*"):
+                  if path.is_file() and key in path.read_bytes():
+                      raise SystemExit("The upload was blocked because evidence contained the raw NVIDIA key.")
+              with Path("artifacts/verification.txt").open("a", encoding="utf-8") as report:
+                  report.write("PASS — The evidence files did not contain the literal NVIDIA key.\n")
+          PYTHON
+          cat artifacts/verification.txt >> "$GITHUB_STEP_SUMMARY"
       - name: Upload the board and sandbox evidence
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

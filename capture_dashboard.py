@@ -4,6 +4,7 @@ import argparse
 from base64 import b64encode
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import re
 from threading import Thread
@@ -40,15 +41,16 @@ def exercise_agent(page, model, goal):
     return {"model": model, "goal": goal, "events": events[1:], "columns": columns}
 
 
-def download_handoff(page, output, columns):
+def download_handoff(page, columns, output=None):
     with page.expect_download() as result:
         page.get_by_role("link", name="Download release handoff (.md)", exact=True).click()
     download = result.value
     if download.suggested_filename != "release-handoff.md":
         raise RuntimeError("The dashboard downloaded an unexpected report filename.")
-    download.save_as(output / download.suggested_filename)
-    if (output / download.suggested_filename).read_text(encoding="utf-8") != render_handoff(columns):
+    if download.path().read_text(encoding="utf-8") != render_handoff(columns):
         raise RuntimeError("The downloaded handoff does not match the verified final board.")
+    if output is not None:
+        download.save_as(output / download.suggested_filename)
 
 
 def write_json(path, value):
@@ -119,7 +121,43 @@ def save_dashboard(page, output, live):
     (output / "task-board.html").write_text(snapshot, encoding="utf-8")
 
 
-def capture(output, model, live):
+def verify_http_boundary(page, origin):
+    cases = (
+        ({"Origin": "https://example.org"}, {"goal": "Read the board"}, 403),
+        ({"Origin": origin}, {"goal": ""}, 400),
+        ({"Origin": origin, "Content-Type": "text/plain"}, "Read the board", 415),
+    )
+    for headers, body, status in cases:
+        response = page.request.post(origin + "/run", headers=headers, data=body)
+        if response.status != status:
+            raise RuntimeError(f"Expected HTTP {status} for an invalid run request, got {response.status}.")
+
+
+def verify_saved_dashboard(browser, output, columns, live):
+    context = browser.new_context(offline=True, service_workers="block")
+    try:
+        page = context.new_page()
+        page.goto((output / "task-board.html").resolve().as_uri())
+        expect(page.get_by_role("heading", name="Task-board Assistant")).to_be_visible()
+        expect(page.locator("#state")).to_have_text("Saved run")
+        if not page.locator(".brand img").evaluate("logo => logo.complete && logo.naturalWidth > 0"):
+            raise RuntimeError("The saved dashboard logo did not load offline.")
+        if read_dashboard(page) != columns:
+            raise RuntimeError("The saved dashboard differs from the verified board.")
+        if live:
+            download_handoff(page, columns)
+        else:
+            expect(page.locator("#handoff-download")).to_be_hidden()
+    finally:
+        context.close()
+
+
+def capture(output, model, placeholder):
+    live = placeholder is not None
+    if Path(".env").exists() or "NVIDIA_API_KEY" in os.environ:
+        raise RuntimeError("A raw NVIDIA credential source was present in the dashboard process.")
+    if os.environ.get("TASKBOARD_NVIDIA_TOKEN") != placeholder:
+        raise RuntimeError("The dashboard process did not get the expected credential placeholder.")
     output.mkdir(parents=True, exist_ok=True)
     with ThreadingHTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler) as server:
         origin = f"http://127.0.0.1:{server.server_port}"
@@ -136,13 +174,15 @@ def capture(output, model, live):
                     page.goto(origin + "/#present")
                     expect(page.get_by_role("heading", name="Task-board Assistant")).to_be_visible()
                     expect(page.get_by_role("button", name="Presentation view")).to_have_attribute("aria-pressed", "true")
+                    verify_http_boundary(page, origin)
                     if live:
                         handoff = exercise_agent(page, model, GOAL)
-                        download_handoff(page, output, handoff["columns"])
+                        download_handoff(page, handoff["columns"], output)
                         write_json(output / "agentic-run.json", handoff)
                     else:
                         show_browser_check(page, evidence)
                     save_dashboard(page, output, live)
+                    verify_saved_dashboard(browser, output, read_dashboard(page), live)
                     page.get_by_role("button", name="Beyond Containers").click()
                     comparison = page.get_by_role("dialog", name="Beyond Containers")
                     expect(comparison.get_by_role("columnheader", name="Docker Sandbox")).to_be_visible()
@@ -163,7 +203,23 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--model", default=MODEL)
-    parser.add_argument("--live", action="store_true")
+    parser.add_argument("--placeholder", help="Run the live checks with this sandbox credential placeholder")
     args = parser.parse_args()
-    capture(args.output, args.model, args.live)
-    print("Saved the current presentation dashboard as board.png and task-board.html.")
+    capture(args.output, args.model, args.placeholder)
+    checks = [
+        "PASS — Playwright verified the board and a repeat made no changes.",
+        "PASS — The app rejected an untrusted origin, an empty goal, and an unsupported content type.",
+        "PASS — The saved dashboard loaded offline with its logo and verified board.",
+        "PASS — The Beyond Containers comparison rendered in presentation view.",
+    ]
+    if args.placeholder is not None:
+        checks.extend((
+            "PASS — Both NVIDIA goals reached their expected board states.",
+            "PASS — The live and offline handoff downloads matched the verified board.",
+            "PASS — The dashboard process had the sandbox placeholder and no raw key variable or .env file.",
+        ))
+    else:
+        checks.append("PASS — The scripted dashboard process ran without an NVIDIA credential.")
+    report = "\n".join(checks) + "\n"
+    (args.output / "verification.txt").write_text(report, encoding="utf-8")
+    print(report, end="")

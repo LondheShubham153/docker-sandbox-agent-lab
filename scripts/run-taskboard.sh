@@ -72,6 +72,7 @@ sbx exec "$sandbox_name" uname -s | tee "$scratch/evidence/kernel.txt"
 grep -qx Linux "$scratch/evidence/kernel.txt"
 sbx exec "$sandbox_name" test -r board/index.html
 sbx exec "$sandbox_name" test ! -e "$host_fixture"
+sbx exec "$sandbox_name" test ! -e .env
 printf '%s\n' 'Shared board: readable' 'Host-only dummy key: outside the workspace' \
   | tee "$scratch/evidence/workspace-check.txt"
 
@@ -97,7 +98,6 @@ if [[ "$mode" != --check ]]; then
     --host "$nvidia_host" --header Authorization --placeholder "$placeholder" --value-stdin >/dev/null
   unset nvidia_key
   secret_set=true
-  sbx exec "$sandbox_name" test ! -e .env
   sbx exec "$sandbox_name" sh -c 'test -z "${NVIDIA_API_KEY+x}"'
   sbx exec "$sandbox_name" curl -fsS --max-time 15 -o /dev/null "https://$nvidia_host/v1/models"
   printf '%s\n' 'NVIDIA endpoint reachable and sandbox-scoped credential mapping registered.' \
@@ -118,7 +118,7 @@ fi
 if [[ "$mode" == --agentic-check ]]; then
   sbx exec "$sandbox_name" bash -lc '
     export TASKBOARD_NVIDIA_TOKEN="$1"
-    exec /tmp/taskboard-venv/bin/python capture_dashboard.py --model "$2" --output artifacts --live
+    exec /tmp/taskboard-venv/bin/python capture_dashboard.py --model "$2" --output artifacts --placeholder "$1"
   ' agentic "$placeholder" "$model"
 else
   sbx exec "$sandbox_name" bash -lc 'exec /tmp/taskboard-venv/bin/python capture_dashboard.py --output artifacts'
@@ -132,7 +132,7 @@ grep -Eqi 'example[.]org:443.*(deny|denied|block)' "$scratch/evidence/network-lo
 printf '%s\n' 'PASS: Docker recorded the sandbox-scoped network denial.'
 
 mkdir -p "$artifact_dir"
-files=(task-board.html board.png beyond-containers.png board-evidence.json)
+files=(task-board.html board.png beyond-containers.png board-evidence.json verification.txt)
 if [[ "$mode" == --agentic-check ]]; then
   files+=(agentic-run.json agentic-release.json release-handoff.md)
 fi
@@ -141,4 +141,9 @@ for file in "${files[@]}"; do
   cp "$workspace/artifacts/$file" "$artifact_dir/$file"
 done
 cp "$scratch/evidence/"*.txt "$artifact_dir/"
+printf '%s\n' \
+  'PASS — The sandbox reported Linux and could read the shared board.' \
+  'PASS — The host-only fixture and .env were absent from the sandbox workspace.' \
+  'PASS — Docker recorded the denied sandbox connection to example.org:443.' \
+  >> "$artifact_dir/verification.txt"
 printf 'Evidence saved to %s\n' "$artifact_dir"

@@ -48,7 +48,7 @@ bash scripts/run-taskboard.sh --check
 bash scripts/run-taskboard.sh --agentic-check
 ```
 
-Use `--check` without an NVIDIA key to test browser actions, workspace access, and the outbound deny rule for `example.org`. Use `--agentic-check` to also run both goals with NVIDIA and verify the downloaded handoff. Find the results in `artifacts/`.
+Use `--check` without an NVIDIA key to test browser actions, workspace access, and the outbound deny rule for `example.org`. Use `--agentic-check` to also run both goals with NVIDIA and verify the downloaded handoff. Find the results in `artifacts/`. Open `verification.txt` for the checks that passed in that run.
 
 ## Run on GitHub Actions
 
@@ -60,4 +60,4 @@ Set these values under **Settings → Secrets and variables → Actions** on you
 | `DOCKER_PAT` | Secret containing a Docker access token with at least Read scope |
 | `NVIDIA_API_KEY` | Secret for the live agent checks |
 
-Open **Actions → Task-board Assistant → Run workflow** on the default branch. Enable `agentic` for the live model checks. The sandbox job checks for KVM before installing `sbx`. It has been tested on GitHub-hosted Ubuntu, where GitHub offers no guarantee for nested virtualization. When it finishes, download **task-board-evidence** for the dashboard, tool traces from live runs, and sandbox check results. [Docker sign-in for CI](https://docs.docker.com/sandboxes-cli/workflows/automation/) · [GitHub-hosted runner support](https://docs.github.com/en/actions/concepts/runners/github-hosted-runners#runner-images)
+Open **Actions → Task-board Assistant → Run workflow** on the default branch. Enable `agentic` for the live model checks. The sandbox job checks for KVM before installing `sbx`. It has been tested on GitHub-hosted Ubuntu, where GitHub offers no guarantee for nested virtualization. When it finishes, download **task-board-evidence** for the dashboard, tool traces from live runs, and sandbox check results. This lab verifies the listed demo behaviors and the deny rule for one destination. [Docker sign-in for CI](https://docs.docker.com/sandboxes-cli/workflows/automation/) · [GitHub-hosted runner support](https://docs.github.com/en/actions/concepts/runners/github-hosted-runners#runner-images)
