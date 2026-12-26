@@ -38,7 +38,7 @@ Open **Beyond Containers** in the app to compare the two runtimes. A standard Li
 
 ![How containers and Docker Sandboxes handle isolation, files, credentials, and network access](docs/beyond-containers.png)
 
-The sandbox receives a temporary workspace. Docker’s credential proxy adds your NVIDIA key to matching HTTPS requests, so the agent gets a placeholder. Chromium works offline on the practice board. When the agent marks a card done, it updates board status. [Docker custom secrets](https://docs.docker.com/sandboxes-cli/configuration/credentials/custom-secrets/)
+The sandbox receives a temporary workspace and an NVIDIA key placeholder. Docker’s host proxy uses the real key for matching HTTPS requests to NVIDIA. This lab uses Docker’s experimental `sbx secret set-custom` command. Chromium works offline on the practice board. The Python app sends the goal and tool results to NVIDIA, and marking a card done updates board status. [Docker custom secrets](https://docs.docker.com/sandboxes-cli/configuration/credentials/custom-secrets/)
 
 ## Run the checks
 
@@ -60,4 +60,4 @@ Set these values under **Settings → Secrets and variables → Actions** on you
 | `DOCKER_PAT` | Secret containing a Docker access token with at least Read scope |
 | `NVIDIA_API_KEY` | Secret for the live agent checks |
 
-Open **Actions → Task-board Assistant → Run workflow** on the default branch. Enable `agentic` for the live model checks. The sandbox job runs on GitHub-hosted Ubuntu and checks for KVM before installing `sbx`. When it finishes, download **task-board-evidence** for the dashboard, tool traces from live runs, and sandbox check results. [Docker sign-in for CI](https://docs.docker.com/sandboxes-cli/workflows/automation/)
+Open **Actions → Task-board Assistant → Run workflow** on the default branch. Enable `agentic` for the live model checks. The sandbox job checks for KVM before installing `sbx`. It has been tested on GitHub-hosted Ubuntu, where GitHub offers no guarantee for nested virtualization. When it finishes, download **task-board-evidence** for the dashboard, tool traces from live runs, and sandbox check results. [Docker sign-in for CI](https://docs.docker.com/sandboxes-cli/workflows/automation/) · [GitHub-hosted runner support](https://docs.github.com/en/actions/concepts/runners/github-hosted-runners#runner-images)
