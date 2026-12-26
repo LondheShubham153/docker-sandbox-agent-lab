@@ -27,7 +27,7 @@ The first run provisions Chromium and downloads hash-checked Python packages, wh
 ## What is shared
 
 - The sandbox mounts a temporary directory containing only the Python program, dependency lock, board, and task plan. The Git checkout, credentials, and dummy host key stay outside that mount. The runner disables the shared skills store and MCP servers and doesn't forward the host SSH agent.
-- The shell and browser kits are pinned. Python dependencies are pinned with hashes and are installed from PyPI. The browser context is offline while the assistant works. Docker enforces a separate sandbox-scoped denial for the network exercise.
+- The shell and browser kits are pinned. Python dependencies are pinned with hashes and are installed from PyPI. The run removes its temporary registry allow rules and denies those hosts before starting the offline browser. Docker enforces a separate sandbox-scoped denial for the network exercise.
 - Each run has a fresh sandbox name and bounded CPU and memory. The script copies outputs out before removing the sandbox. The local browser snapshot does not make a public deployment.
 
 ## Run in GitHub Actions

@@ -62,7 +62,7 @@ sbx exec "$sandbox_name" bash -lc '
 '
 
 for host in pypi.org files.pythonhosted.org; do
-  sbx policy rm network --sandbox "$sandbox_name" --resource "$host"
+  sbx policy rm network --force --sandbox "$sandbox_name" --resource "$host"
   sbx policy deny network --sandbox "$sandbox_name" "$host"
 done
 
