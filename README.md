@@ -59,7 +59,7 @@ In **Settings → Secrets and variables → Actions**, configure:
 
 | Setting | Where | Purpose |
 | --- | --- | --- |
-| `DOCKER_USERNAME` | Variable | Docker ID used to sign in to Docker Sandboxes |
+| `DOCKER_USERNAME` | Variable or secret | Docker ID used to sign in to Docker Sandboxes |
 | `DOCKER_PAT` | Secret | Docker personal access token with at least Read scope for headless sign-in |
 | `NVIDIA_API_KEY` | Secret | NVIDIA inference credential when the live model input is selected |
 

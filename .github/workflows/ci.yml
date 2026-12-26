@@ -62,11 +62,11 @@ jobs:
           sbx version
       - name: Sign in and initialize sandbox policy
         env:
-          DOCKER_USERNAME: ${{ vars.DOCKER_USERNAME }}
+          DOCKER_USERNAME: ${{ vars.DOCKER_USERNAME || secrets.DOCKER_USERNAME }}
           DOCKER_PAT: ${{ secrets.DOCKER_PAT }}
         run: |
           if [[ -z "$DOCKER_USERNAME" || -z "$DOCKER_PAT" ]]; then
-            echo "::error::Configure the DOCKER_USERNAME Actions variable and a read-scope DOCKER_PAT Actions secret for headless sbx login."
+            echo "::error::Configure DOCKER_USERNAME as an Actions variable or secret and set a read-scope DOCKER_PAT Actions secret for headless sbx login."
             exit 1
           fi
           printf '%s' "$DOCKER_PAT" | sbx --no-input login --username "$DOCKER_USERNAME" --password-stdin
