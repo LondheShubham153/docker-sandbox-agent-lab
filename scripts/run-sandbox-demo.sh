@@ -74,7 +74,8 @@ print("PASS: shared project readable, host-only dummy key unavailable.")
 PY
 
 if [[ "$browser_mode" == true ]]; then
-  sbx exec "$sandbox_name" node briefing/browser-agent.cjs
+  # Playwright exposes its module and browser paths through the kit's shell profile.
+  sbx exec "$sandbox_name" bash -lc 'exec node briefing/browser-agent.cjs'
   mkdir -p "$artifact_dir/briefing"
   for file in incident-brief.html incident-notes.md incident-timeline.mmd incident-source.png; do
     test -s "$workspace/briefing/out/$file"
