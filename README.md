@@ -61,3 +61,5 @@ Set these values under **Settings → Secrets and variables → Actions** on you
 | `NVIDIA_API_KEY` | Secret for the live agent checks |
 
 Open **Actions → Task-board Assistant → Run workflow** on the default branch. Enable `agentic` for the live model checks. The sandbox job checks for KVM before installing `sbx`. It has been tested on GitHub-hosted Ubuntu, where GitHub offers no guarantee for nested virtualization. When it finishes, download **task-board-evidence** for the dashboard, tool traces from live runs, and sandbox check results. This lab verifies the listed demo behaviors and the deny rule for one destination. [Docker sign-in for CI](https://docs.docker.com/sandboxes-cli/workflows/automation/) · [GitHub-hosted runner support](https://docs.github.com/en/actions/concepts/runners/github-hosted-runners#runner-images)
+
+If you're getting started with DevOps, the [TrainWithShubham DevOps Bootcamp](https://www.trainwithshubham.com/courses/devops-bootcamp-2027-6ae8663330526bd6fd2eb7c9) includes live sessions.
